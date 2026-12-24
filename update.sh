@@ -32,6 +32,8 @@ WEB=n1mm_rotor_web
 
 # ── Step 1: Build ─────────────────────────────────────────────────────────────
 info "Step 1/4 — Building"
+# zlib headers: needed since v2.16 (VOACAP overlay discs for the clients)
+dpkg -s zlib1g-dev >/dev/null 2>&1 || apt-get install -y zlib1g-dev
 make server web
 ok "Build complete"
 echo ""
@@ -54,7 +56,9 @@ install -d -m 755 "$WWW_DIR"
 install -m 644 www/index.html "$WWW_DIR/"
 install -m 644 www/style.css  "$WWW_DIR/"
 install -m 644 www/app.js     "$WWW_DIR/"
+install -m 644 www/sw.js www/manifest.webmanifest "$WWW_DIR/"
 cp -r www/vendor "$WWW_DIR/"
+cp -r www/icons "$WWW_DIR/"
 ok "Web UI files installed to $WWW_DIR"
 
 # Update service files (picks up capability or other changes)
@@ -98,7 +102,14 @@ StandardError=journal
 WantedBy=multi-user.target
 EOF
 
+# Update and reset from the web interface: scripts + systemd units
+install -d -m 755 /usr/local/lib/n1mm_rotor_server
+install -m 755 selfupdate.sh factory-reset.sh /usr/local/lib/n1mm_rotor_server/
+install -m 644 n1mm_rotor_update.path n1mm_rotor_update.service \
+    n1mm_rotor_reset.path n1mm_rotor_reset.service "$SVC_DIR/"
+
 systemctl daemon-reload
+systemctl enable --now n1mm_rotor_update.path n1mm_rotor_reset.path
 ok "Service files updated and daemon reloaded"
 echo ""
 

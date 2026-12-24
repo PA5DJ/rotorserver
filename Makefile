@@ -25,7 +25,7 @@ $(TARGET): $(SRC)
 	$(CC) $(CFLAGS) -o $@ $< $(LDFLAGS)
 
 $(WEB_TARGET): $(WEB_SRC)
-	$(CC) $(CFLAGS) -o $@ $< $(LDFLAGS)
+	$(CC) $(CFLAGS) -o $@ $< $(LDFLAGS) -lcrypt -lz
 
 clean:
 	rm -f $(TARGET) $(WEB_TARGET)
@@ -38,7 +38,9 @@ install-www:
 	install -m 644 www/index.html $(WWW_DIR)/
 	install -m 644 www/style.css  $(WWW_DIR)/
 	install -m 644 www/app.js     $(WWW_DIR)/
+	install -m 644 www/sw.js www/manifest.webmanifest $(WWW_DIR)/
 	cp -r www/vendor $(WWW_DIR)/
+	cp -r www/icons $(WWW_DIR)/
 	@echo "Web UI files installed to $(WWW_DIR)"
 
 uninstall:

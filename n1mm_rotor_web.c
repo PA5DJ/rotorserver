@@ -9,7 +9,7 @@
  *   Rotors — compass cards, click to send GOTO (password-protected)
  *   Meteo  — weather cards, wind rose, wind history graph
  *
- * Built by PD5DJ
+ * Built by PA5DJ
  */
 
 #define _POSIX_C_SOURCE 200809L
@@ -17,6 +17,7 @@
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
+#include <strings.h>
 #include <stdarg.h>
 #include <errno.h>
 #include <signal.h>
@@ -30,14 +31,22 @@
 #include <sys/stat.h>
 #include <sys/time.h>
 #include <sys/un.h>
+#include <sys/wait.h>
 #include <arpa/inet.h>
 #include <netinet/in.h>
 #include <math.h>
 #include <limits.h>
+#include <stdint.h>
+#include <crypt.h>
 #include <sys/reboot.h>
+#include <zlib.h>
+
+#ifndef M_PI
+#define M_PI 3.14159265358979323846
+#endif
 
 /* ─── Constants ─────────────────────────────────────────────────────────── */
-#define VERSION          "2.11.0"
+#define VERSION          "2.17.1"
 #define DEFAULT_CONFIG   "/etc/n1mm_rotor_server/n1mm_rotor_server.conf"
 #define GUI_SOCK_PATH    "/tmp/n1mm_rotor_server.sock"
 #define WWW_DIR          "/etc/n1mm_rotor_server/www"
@@ -45,7 +54,7 @@
 #define MAX_LINE         512
 #define MAX_SSE_CLIENTS  16
 #define TOKEN_LEN        32
-#define MAX_TOKENS       8
+#define MAX_TOKENS       32
 
 #define WIND_HIST_DAT         "/etc/n1mm_rotor_server/wind_hist.dat"
 #define WIND_HIST_DAT_HOURS   48
@@ -86,6 +95,8 @@ typedef struct {
     int  return_timeout_min;
     double pos_lat, pos_lon; /* mast GPS position in decimal degrees, for the Map tab */
     double map_line_len_m; /* Map tab: direction-line length in meters (0/unset = default) */
+    char prop_band[64];    /* VOACAP overlay bands, CSV ("20m,40m"; "" = off) */
+    char bands[96];        /* bands the antenna covers, CSV — clients follow N1MM's band with it */
 } WebRotorCfg;
 
 typedef struct {
@@ -100,6 +111,7 @@ typedef struct {
     /* Wind */
     int    wind_enabled;
     char   wind_source[16];
+    char   wind_priority[128];   /* CSV source priority list, highest first */
     double wind_lat, wind_lon;
     int    wind_interval_min;
     char   wind_serial_device[256];
@@ -126,8 +138,44 @@ typedef struct {
     /* Web */
     int  web_port;
     int  session_timeout_min;    /* inactivity timeout in minutes (default 60) */
-    char web_password[64];       /* admin: storm control, config, settings */
-    char web_view_password[64];  /* control: send GOTO / STOP commands */
+    char web_password[64];       /* legacy admin password (role 2)             */
+    char web_view_password[64];  /* legacy control password (role 0)           */
+    /* SMTP mail notifications */
+    int  smtp_enabled;
+    char smtp_host[128];
+    int  smtp_port;
+    char smtp_security[12];      /* "none" | "ssl" | "starttls" */
+    char smtp_user[96];
+    char smtp_pass[96];
+    char smtp_from[96];
+    char smtp_to[192];
+    int  smtp_ev_storm, smtp_ev_fallback, smtp_ev_rotor, smtp_ev_start;
+    char web_base_url[160];      /* public URL of this server, used in mails  */
+    /* VOACAP propagation overlay (data from an Open HamClock Backend) */
+    int  prop_enabled;           /* overlay on rotor compasses on/off         */
+    int  prop_watts;             /* TX power for the prediction (default 100) */
+    char prop_mode[8];           /* CW | SSB | FT8 | FT4 | WSPR               */
+    char prop_server[128];       /* OHB host (default ohb.hamclock.app)       */
+    /* Accounts: role 0=user 1=manager 2=admin */
+#define MAX_WEB_USERS 8
+    int  num_users;
+    struct {
+        char name[32];
+        char hash[128];
+        int  role;
+        char email[64];
+        int  must_change;        /* 1 = temp password, force change at login */
+    } users[MAX_WEB_USERS];
+    /* Per-role permissions (checkboxes in the Accounts tab) */
+    int  perm_user_control;      /* user may control rotors at all        (default 1) */
+    int  perm_user_storm;        /* user may control during storm corr.   (default 0) */
+    int  perm_mgr_storm_toggle;  /* manager may switch storm mode on/off  (default 1) */
+    int  perm_mgr_rotors;        /* manager may edit rotor settings       (default 1) */
+    int  perm_mgr_meteo;         /* manager may edit meteo settings       (default 1) */
+    int  perm_mgr_storm_cfg;     /* manager may edit storm settings       (default 1) */
+    int  perm_mgr_storm_control; /* manager may control during storm corr (default 1) */
+    int  perm_mgr_logclear;      /* manager may clear the server log      (default 1) */
+    int  perm_mgr_power;         /* manager may restart/reboot/shutdown   (default 0) */
 } WebConfig;
 
 static WebConfig g_cfg;
@@ -184,10 +232,74 @@ static int    g_hist_dat_count = 0;
 
 /* ─── Auth tokens ────────────────────────────────────────────────────────── */
 #define TOKEN_IDLE_DEFAULT 3600
+#define TOKEN_REMEMBER_SECS (30L*24*3600)  /* "remember me" logins: 30 days */
 #define token_idle_secs() (g_cfg.session_timeout_min > 0 ? g_cfg.session_timeout_min * 60 : TOKEN_IDLE_DEFAULT)
-typedef struct { char tok[TOKEN_LEN+1]; time_t last_used; } AuthToken;
+/* role: 0 = user, 1 = manager, 2 = admin; user = account name ("" = legacy) */
+typedef struct {
+    char   tok[TOKEN_LEN+1];
+    time_t last_used;
+    int    role;
+    char   user[32];
+    int    remember;   /* 1 = "remember me": 30-day TTL, persisted on disk */
+} AuthToken;
 static AuthToken       g_tokens[MAX_TOKENS];
 static pthread_mutex_t g_token_lock = PTHREAD_MUTEX_INITIALIZER;
+
+/* TTL of one token: idle timeout, or 30 days for "remember me" logins */
+static time_t token_ttl(const AuthToken *t)
+{
+    return t->remember ? (time_t)TOKEN_REMEMBER_SECS : (time_t)token_idle_secs();
+}
+
+/* Remembered tokens are persisted next to the config file so they survive a
+ * restart of the web service. Format: one "token role last_used user" per
+ * line, file mode 600. */
+static void tokens_path(char *out, size_t outsz)
+{
+    snprintf(out, outsz, "%s", g_config_path);
+    char *s = strrchr(out, '/');
+    if (s) snprintf(s + 1, outsz - (size_t)(s + 1 - out), "web_tokens");
+    else   snprintf(out, outsz, "web_tokens");
+}
+
+/* Must be called with g_token_lock held */
+static void tokens_save_locked(void)
+{
+    char p[560]; tokens_path(p, sizeof(p));
+    FILE *f = fopen(p, "w");
+    if (!f) return;
+    time_t now = time(NULL);
+    for (int i = 0; i < MAX_TOKENS; i++)
+        if (g_tokens[i].tok[0] && g_tokens[i].remember &&
+            (now - g_tokens[i].last_used) <= (time_t)TOKEN_REMEMBER_SECS)
+            fprintf(f, "%s %d %lld %s\n", g_tokens[i].tok, g_tokens[i].role,
+                    (long long)g_tokens[i].last_used, g_tokens[i].user);
+    fclose(f);
+    chmod(p, 0600);
+}
+
+static void tokens_load(void)
+{
+    char p[560]; tokens_path(p, sizeof(p));
+    FILE *f = fopen(p, "r");
+    if (!f) return;
+    char line[256];
+    int n = 0;
+    time_t now = time(NULL);
+    while (fgets(line, sizeof(line), f) && n < MAX_TOKENS) {
+        char tok[64] = "", user[32] = ""; int role = 0; long long lu = 0;
+        if (sscanf(line, "%63s %d %lld %31s", tok, &role, &lu, user) < 3) continue;
+        if (strlen(tok) != TOKEN_LEN) continue;
+        if (now - (time_t)lu > (time_t)TOKEN_REMEMBER_SECS) continue;
+        snprintf(g_tokens[n].tok,  sizeof(g_tokens[n].tok),  "%s", tok);
+        snprintf(g_tokens[n].user, sizeof(g_tokens[n].user), "%s", user);
+        g_tokens[n].role      = role;
+        g_tokens[n].last_used = (time_t)lu;
+        g_tokens[n].remember  = 1;
+        n++;
+    }
+    fclose(f);
+}
 
 static void token_generate(char *out)
 {
@@ -198,22 +310,53 @@ static void token_generate(char *out)
     out[TOKEN_LEN] = '\0';
 }
 
-static int token_store(const char *tok)
+static int token_store(const char *tok, int role, const char *user, int remember)
 {
     pthread_mutex_lock(&g_token_lock);
     time_t now = time(NULL);
-    /* Expire idle tokens and find a free slot */
-    int slot = -1;
+    /* Expire old tokens and find a free slot */
+    int slot = -1, oldest = 0;
     for (int i = 0; i < MAX_TOKENS; i++) {
-        if (!g_tokens[i].tok[0] || (now - g_tokens[i].last_used) > token_idle_secs())
+        if (!g_tokens[i].tok[0] || (now - g_tokens[i].last_used) > token_ttl(&g_tokens[i]))
             { g_tokens[i].tok[0] = '\0'; if (slot < 0) slot = i; }
+        else if (g_tokens[i].last_used < g_tokens[oldest].last_used)
+            oldest = i;
     }
-    if (slot >= 0) {
-        snprintf(g_tokens[slot].tok, sizeof(g_tokens[slot].tok), "%s", tok);
-        g_tokens[slot].last_used = now;
+    /* Table full of live tokens → evict the least recently used one */
+    if (slot < 0) slot = oldest;
+    snprintf(g_tokens[slot].tok, sizeof(g_tokens[slot].tok), "%s", tok);
+    g_tokens[slot].last_used = now;
+    g_tokens[slot].role      = role;
+    g_tokens[slot].remember  = remember ? 1 : 0;
+    snprintf(g_tokens[slot].user, sizeof(g_tokens[slot].user), "%s", user ? user : "");
+    if (remember) tokens_save_locked();
+    pthread_mutex_unlock(&g_token_lock);
+    return 0;
+}
+
+/* Account name behind a token ("" for legacy password logins). Returns 0 on
+ * success, -1 for an invalid/expired token. */
+static int token_user(const char *tok, char *out, size_t outsz)
+{
+    out[0] = '\0';
+    if (!tok || !tok[0]) return -1;
+    pthread_mutex_lock(&g_token_lock);
+    time_t now = time(NULL);
+    int ok = -1;
+    for (int i = 0; i < MAX_TOKENS; i++) {
+        if (g_tokens[i].tok[0] &&
+            (now - g_tokens[i].last_used) <= token_ttl(&g_tokens[i]) &&
+            strcmp(g_tokens[i].tok, tok) == 0)
+            { snprintf(out, outsz, "%s", g_tokens[i].user); ok = 0; break; }
     }
     pthread_mutex_unlock(&g_token_lock);
-    return slot >= 0 ? 0 : -1;
+    return ok;
+}
+
+/* 1 when any form of authentication is configured (passwords or accounts) */
+static int auth_configured(void)
+{
+    return g_cfg.web_password[0] || g_cfg.web_view_password[0] || g_cfg.num_users > 0;
 }
 
 static int token_valid(const char *tok)
@@ -225,7 +368,7 @@ static int token_valid(const char *tok)
     int ok = 0;
     for (int i = 0; i < MAX_TOKENS; i++) {
         if (g_tokens[i].tok[0] &&
-            (now - g_tokens[i].last_used) <= token_idle_secs() &&
+            (now - g_tokens[i].last_used) <= token_ttl(&g_tokens[i]) &&
             strcmp(g_tokens[i].tok, tok) == 0)
             { ok = 1; g_tokens[i].last_used = now; break; } /* refresh on use */
     }
@@ -233,12 +376,220 @@ static int token_valid(const char *tok)
     return ok;
 }
 
+/* Role of a token: -1 = invalid/expired, else 0/1/2.
+ * With no authentication configured at all everyone counts as admin
+ * (same rule as token_valid). */
+static int token_role(const char *tok)
+{
+    if (!auth_configured()) return 2;
+    if (!tok || !tok[0]) return -1;
+    pthread_mutex_lock(&g_token_lock);
+    time_t now = time(NULL);
+    int role = -1;
+    for (int i = 0; i < MAX_TOKENS; i++) {
+        if (g_tokens[i].tok[0] &&
+            (now - g_tokens[i].last_used) <= token_ttl(&g_tokens[i]) &&
+            strcmp(g_tokens[i].tok, tok) == 0)
+            { role = g_tokens[i].role; g_tokens[i].last_used = now; break; }
+    }
+    pthread_mutex_unlock(&g_token_lock);
+    return role;
+}
+
+/* Server log access: any valid login, or everyone when no auth is configured.
+ * Does NOT refresh the token (the SSE log stream must not keep a session alive). */
+static int log_access(const char *tok)
+{
+    if (!auth_configured()) return 1;
+    char u[32];
+    return token_user(tok, u, sizeof(u)) == 0;
+}
+
+/* ─── Account password hashing (SHA-256 crypt, $5$) ─────────────────────── */
+static void user_hash_make(const char *pw, char *out, size_t outsz)
+{
+    static const char cs[] =
+        "abcdefghijklmnopqrstuvwxyzABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789./";
+    char salt[32];
+    unsigned int seed = (unsigned int)(time(NULL) ^ getpid() ^ (uintptr_t)pw);
+    int n = snprintf(salt, sizeof(salt), "$5$");
+    for (int i = 0; i < 16; i++) {
+        seed = seed * 1103515245u + 12345u;
+        salt[n++] = cs[(seed >> 16) % (sizeof(cs) - 1)];
+    }
+    salt[n++] = '$'; salt[n] = '\0';
+    const char *h = crypt(pw, salt);
+    snprintf(out, outsz, "%s", h ? h : "");
+}
+
+static int user_check(const char *name, const char *pw)
+{
+    for (int i = 0; i < g_cfg.num_users; i++) {
+        if (strcmp(g_cfg.users[i].name, name) != 0) continue;
+        if (!g_cfg.users[i].hash[0]) return -1;
+        const char *h = crypt(pw, g_cfg.users[i].hash);
+        if (h && strcmp(h, g_cfg.users[i].hash) == 0)
+            return g_cfg.users[i].role;
+        return -1;
+    }
+    return -1;
+}
+
+static int user_find(const char *name)
+{
+    for (int i = 0; i < g_cfg.num_users; i++)
+        if (strcmp(g_cfg.users[i].name, name) == 0) return i;
+    return -1;
+}
+
+/* Random temporary password (unambiguous characters) */
+static void temp_password(char *out, size_t outsz)
+{
+    static const char cs[] = "abcdefghjkmnpqrstuvwxyzABCDEFGHJKMNPQRSTUVWXYZ23456789";
+    static unsigned int seed = 0;
+    if (!seed) seed = (unsigned int)(time(NULL) ^ getpid());
+    size_t n = outsz > 11 ? 10 : outsz - 1;
+    for (size_t i = 0; i < n; i++) {
+        seed = seed * 1103515245u + 12345u;
+        out[i] = cs[(seed >> 16) % (sizeof(cs) - 1)];
+    }
+    out[n] = '\0';
+}
+
+/* ─── SMTP sending (curl) ────────────────────────────────────────────────── */
+/* Replace single quotes so values can't break out of quoted shell args */
+static void shq(const char *in, char *out, size_t outsz)
+{
+    snprintf(out, outsz, "%s", in ? in : "");
+    for (char *c = out; *c; c++) if (*c == '\'') *c = '_';
+}
+
+/* Write RFC822 headers + the branded HTML template around `body_html`.
+ * When a server URL is configured, a login/dashboard button is appended. */
+static void smtp_write_html_mail(FILE *mf, const char *from, const char *to,
+                                 const char *subject, const char *body_html)
+{
+    /* Sanitised copy of the base URL (no quotes/angle brackets in HTML attr) */
+    char url[160] = "";
+    if (g_cfg.web_base_url[0]) {
+        size_t n = 0;
+        for (const char *c = g_cfg.web_base_url; *c && n < sizeof(url) - 1; c++)
+            if (*c != '"' && *c != '<' && *c != '>' && *c != '\'')
+                url[n++] = *c;
+        url[n] = '\0';
+    }
+    char linkblk[1024] = "";
+    if (url[0])
+        snprintf(linkblk, sizeof(linkblk),
+            "<div style=\"margin:20px 0 4px\">"
+            "<a href=\"%s\" style=\"display:inline-block;background:#3498db;"
+            "color:#ffffff;text-decoration:none;padding:9px 22px;border-radius:6px;"
+            "font-size:13px;font-weight:bold\">Open dashboard &amp; login</a></div>"
+            "<div style=\"font-size:12px;color:#5a6a80\">"
+            "Server: <a href=\"%s\" style=\"color:#3498db\">%s</a></div>",
+            url, url, url);
+
+    fprintf(mf,
+        "From: N1MM Rotor Server <%s>\r\n"
+        "To: %s\r\n"
+        "Subject: %s\r\n"
+        "MIME-Version: 1.0\r\n"
+        "Content-Type: text/html; charset=utf-8\r\n\r\n"
+        "<!DOCTYPE html><html><body style=\"margin:0;padding:0;background:#f0f2f5;"
+        "font-family:'Segoe UI',Arial,sans-serif\">"
+        "<div style=\"max-width:560px;margin:24px auto;background:#ffffff;"
+        "border:1px solid #d0d8e8;border-radius:10px;overflow:hidden\">"
+        "<div style=\"background:#1a1a2e;padding:16px 24px\">"
+        "<span style=\"color:#ffffff;font-size:17px;font-weight:bold\">"
+        "&#128225; N1MM Rotor Server</span></div>"
+        "<div style=\"padding:22px 24px;color:#1a1a2e;font-size:14px;line-height:1.6\">"
+        "<h2 style=\"margin:0 0 12px;font-size:16px;color:#1a1a2e\">%s</h2>"
+        "%s"
+        "%s"
+        "</div>"
+        "<div style=\"background:#f7f8fb;border-top:1px solid #e3e8f2;"
+        "padding:10px 24px;color:#5a6a80;font-size:11px\">"
+        "N1MM Rotor Server v" VERSION " &middot; PA5DJ &middot; 73!</div>"
+        "</div></body></html>\r\n",
+        from, to, subject, subject, body_html, linkblk);
+}
+
+/* Send one mail synchronously via curl's SMTP support. `body_html` is an
+ * HTML fragment placed inside the branded template. Empty host/port/… fall
+ * back to the stored SMTP config. Returns curl's exit code (0 = sent);
+ * detail (curl output) is written into errbuf when given. */
+static int web_smtp_send(const char *host, int port, const char *sec,
+                         const char *user, const char *pass,
+                         const char *from, const char *to,
+                         const char *subject, const char *body,
+                         char *errbuf, size_t errsz)
+{
+    char h[160], u[128], p2[128], f2[128];
+    if (!host || !host[0]) host = g_cfg.smtp_host;
+    if (port <= 0)         port = g_cfg.smtp_port > 0 ? g_cfg.smtp_port : 587;
+    if (!sec  || !sec[0])  sec  = g_cfg.smtp_security[0] ? g_cfg.smtp_security : "starttls";
+    if (!user) user = g_cfg.smtp_user;
+    if (!pass || !pass[0]) pass = g_cfg.smtp_pass;
+    if (!from || !from[0]) from = g_cfg.smtp_from[0] ? g_cfg.smtp_from : user;
+    if (!host[0] || !to || !to[0] || !from || !from[0]) {
+        if (errbuf) snprintf(errbuf, errsz, "SMTP host, from/user and recipient are required");
+        return -1;
+    }
+    shq(host, h, sizeof(h)); shq(user, u, sizeof(u));
+    shq(pass, p2, sizeof(p2)); shq(from, f2, sizeof(f2));
+
+    char mpath[] = "/tmp/n1mm_mail_XXXXXX";
+    int mfd = mkstemp(mpath);
+    if (mfd < 0) { if (errbuf) snprintf(errbuf, errsz, "mkstemp failed"); return -1; }
+    FILE *mf = fdopen(mfd, "w");
+    if (!mf) { close(mfd); unlink(mpath); return -1; }
+    smtp_write_html_mail(mf, from, to, subject, body);
+    fclose(mf);
+
+    const char *scheme = (!strcmp(sec, "ssl")) ? "smtps" : "smtp";
+    const char *tlsopt = (!strcmp(sec, "starttls")) ? " --ssl-reqd" : "";
+    char rcpts[512] = ""; int rl = 0;
+    {
+        char tb[192]; snprintf(tb, sizeof(tb), "%s", to);
+        for (char *tok = strtok(tb, ","); tok; tok = strtok(NULL, ",")) {
+            while (*tok == ' ') tok++;
+            if (!*tok) continue;
+            char sr[128]; shq(tok, sr, sizeof(sr));
+            int w = snprintf(rcpts + rl, sizeof(rcpts) - rl, " --mail-rcpt '%s'", sr);
+            if (w < 0 || rl + w >= (int)sizeof(rcpts)) break;
+            rl += w;
+        }
+    }
+    char auth[300] = "";
+    if (u[0]) snprintf(auth, sizeof(auth), " --user '%s:%s'", u, p2);
+
+    char cmd[2048];
+    snprintf(cmd, sizeof(cmd),
+             "curl -s --max-time 15 --url '%s://%s:%d'%s%s --mail-from '%s'%s"
+             " --upload-file '%s' 2>&1; echo CURLEXIT:$?",
+             scheme, h, port, tlsopt, auth, f2, rcpts, mpath);
+    char out[512] = ""; int exitcode = -1;
+    FILE *cp = popen(cmd, "r");
+    if (cp) {
+        size_t n = fread(out, 1, sizeof(out) - 1, cp);
+        pclose(cp);
+        out[n] = '\0';
+        char *e = strstr(out, "CURLEXIT:");
+        if (e) { exitcode = atoi(e + 9); *e = '\0'; }
+    }
+    unlink(mpath);
+    if (exitcode != 0 && errbuf) snprintf(errbuf, errsz, "%s", out);
+    return exitcode;
+}
+
 /* ─── SSE client list ────────────────────────────────────────────────────── */
-typedef struct { int fd; int active; } SseClient;
+/* tok = login token the client connected with ("" = anonymous); log lines
+ * are only sent to clients whose token is (still) valid */
+typedef struct { int fd; int active; char tok[TOKEN_LEN+1]; } SseClient;
 static SseClient       g_sse[MAX_SSE_CLIENTS];
 static pthread_mutex_t g_sse_lock = PTHREAD_MUTEX_INITIALIZER;
 
-static void sse_add(int fd)
+static void sse_add(int fd, const char *tok)
 {
     /* Cap send() blocking time so one dead/slow client cannot stall all
      * broadcasts while g_sse_lock is held. 2 s is generous for LAN use. */
@@ -247,7 +598,11 @@ static void sse_add(int fd)
 
     pthread_mutex_lock(&g_sse_lock);
     for (int i = 0; i < MAX_SSE_CLIENTS; i++) {
-        if (!g_sse[i].active) { g_sse[i].fd = fd; g_sse[i].active = 1; break; }
+        if (!g_sse[i].active) {
+            g_sse[i].fd = fd; g_sse[i].active = 1;
+            snprintf(g_sse[i].tok, sizeof(g_sse[i].tok), "%s", tok ? tok : "");
+            break;
+        }
     }
     pthread_mutex_unlock(&g_sse_lock);
 }
@@ -266,9 +621,11 @@ static void sse_broadcast(const char *event, const char *data)
     char buf[2048];
     int  len = snprintf(buf, sizeof(buf), "event: %s\ndata: %s\n\n", event, data);
     if (len <= 0 || len >= (int)sizeof(buf)) return;
+    int is_log = !strcmp(event, "log");
     pthread_mutex_lock(&g_sse_lock);
     for (int i = 0; i < MAX_SSE_CLIENTS; i++) {
         if (g_sse[i].active) {
+            if (is_log && !log_access(g_sse[i].tok)) continue;
             if (send(g_sse[i].fd, buf, (size_t)len, MSG_NOSIGNAL) < 0) {
                 close(g_sse[i].fd);
                 g_sse[i].active = 0;
@@ -320,6 +677,25 @@ static void cfg_defaults(void)
     g_cfg.storm_block_manual  = 1;
     g_cfg.web_port             = 80;
     g_cfg.session_timeout_min  = 60;
+    g_cfg.smtp_port            = 587;
+    snprintf(g_cfg.smtp_security, sizeof(g_cfg.smtp_security), "starttls");
+    g_cfg.smtp_ev_storm        = 1;
+    g_cfg.smtp_ev_fallback     = 1;
+    g_cfg.smtp_ev_rotor        = 1;
+    g_cfg.smtp_ev_start        = 0;
+    g_cfg.prop_enabled         = 0;
+    g_cfg.prop_watts           = 100;
+    snprintf(g_cfg.prop_mode,   sizeof(g_cfg.prop_mode),   "CW");
+    snprintf(g_cfg.prop_server, sizeof(g_cfg.prop_server), "ohb.hamclock.app");
+    g_cfg.perm_user_control      = 1;
+    g_cfg.perm_user_storm        = 0;
+    g_cfg.perm_mgr_storm_toggle  = 1;
+    g_cfg.perm_mgr_rotors        = 1;
+    g_cfg.perm_mgr_meteo         = 1;
+    g_cfg.perm_mgr_storm_cfg     = 1;
+    g_cfg.perm_mgr_storm_control = 1;
+    g_cfg.perm_mgr_logclear      = 1;
+    g_cfg.perm_mgr_power         = 0;
 }
 
 static void cfg_read(const char *path)
@@ -346,6 +722,7 @@ static void cfg_read(const char *path)
         else if (!strcmp(k,"logfile"))      snprintf(g_cfg.logfile,      sizeof(g_cfg.logfile),      "%s",v);
         else if (!strcmp(k,"wind_enabled")) g_cfg.wind_enabled = atoi(v);
         else if (!strcmp(k,"wind_source"))  snprintf(g_cfg.wind_source,  sizeof(g_cfg.wind_source),  "%s",v);
+        else if (!strcmp(k,"wind_priority"))snprintf(g_cfg.wind_priority,sizeof(g_cfg.wind_priority),"%s",v);
         else if (!strcmp(k,"wind_lat"))     g_cfg.wind_lat     = atof(v);
         else if (!strcmp(k,"wind_lon"))     g_cfg.wind_lon     = atof(v);
         else if (!strcmp(k,"wind_interval_min"))   g_cfg.wind_interval_min  = atoi(v);
@@ -373,6 +750,49 @@ static void cfg_read(const char *path)
         else if (!strcmp(k,"session_timeout_min"))  g_cfg.session_timeout_min = atoi(v);
         else if (!strcmp(k,"web_password"))      snprintf(g_cfg.web_password,      sizeof(g_cfg.web_password),      "%s",v);
         else if (!strcmp(k,"web_view_password")) snprintf(g_cfg.web_view_password, sizeof(g_cfg.web_view_password), "%s",v);
+        else if (!strcmp(k,"smtp_enabled"))     g_cfg.smtp_enabled = atoi(v);
+        else if (!strcmp(k,"smtp_host"))        snprintf(g_cfg.smtp_host,     sizeof(g_cfg.smtp_host),     "%s",v);
+        else if (!strcmp(k,"smtp_port"))        g_cfg.smtp_port = atoi(v);
+        else if (!strcmp(k,"smtp_security"))    snprintf(g_cfg.smtp_security, sizeof(g_cfg.smtp_security), "%s",v);
+        else if (!strcmp(k,"smtp_user"))        snprintf(g_cfg.smtp_user,     sizeof(g_cfg.smtp_user),     "%s",v);
+        else if (!strcmp(k,"smtp_pass"))        snprintf(g_cfg.smtp_pass,     sizeof(g_cfg.smtp_pass),     "%s",v);
+        else if (!strcmp(k,"smtp_from"))        snprintf(g_cfg.smtp_from,     sizeof(g_cfg.smtp_from),     "%s",v);
+        else if (!strcmp(k,"smtp_to"))          snprintf(g_cfg.smtp_to,       sizeof(g_cfg.smtp_to),       "%s",v);
+        else if (!strcmp(k,"web_base_url"))     snprintf(g_cfg.web_base_url,  sizeof(g_cfg.web_base_url),  "%s",v);
+        else if (!strcmp(k,"prop_enabled"))     g_cfg.prop_enabled = atoi(v);
+        else if (!strcmp(k,"prop_watts"))       g_cfg.prop_watts   = atoi(v);
+        else if (!strcmp(k,"prop_mode"))        snprintf(g_cfg.prop_mode,   sizeof(g_cfg.prop_mode),   "%s",v);
+        else if (!strcmp(k,"prop_server"))      snprintf(g_cfg.prop_server, sizeof(g_cfg.prop_server), "%s",v);
+        else if (!strcmp(k,"smtp_ev_storm"))    g_cfg.smtp_ev_storm    = atoi(v);
+        else if (!strcmp(k,"smtp_ev_fallback")) g_cfg.smtp_ev_fallback = atoi(v);
+        else if (!strcmp(k,"smtp_ev_rotor"))    g_cfg.smtp_ev_rotor    = atoi(v);
+        else if (!strcmp(k,"smtp_ev_start"))    g_cfg.smtp_ev_start    = atoi(v);
+        else if (!strcmp(k,"num_users")) {
+            g_cfg.num_users = atoi(v);
+            if (g_cfg.num_users > MAX_WEB_USERS) g_cfg.num_users = MAX_WEB_USERS;
+        }
+        else if (!strncmp(k,"user",4) && isdigit((unsigned char)k[4])) {
+            int idx = -1; char field[32];
+            if (sscanf(k,"user%d_%31s",&idx,field)==2 && idx>=0 && idx<MAX_WEB_USERS) {
+                if      (!strcmp(field,"name"))  snprintf(g_cfg.users[idx].name,  sizeof(g_cfg.users[idx].name),  "%s",v);
+                else if (!strcmp(field,"hash"))  snprintf(g_cfg.users[idx].hash,  sizeof(g_cfg.users[idx].hash),  "%s",v);
+                else if (!strcmp(field,"role"))  g_cfg.users[idx].role = atoi(v);
+                else if (!strcmp(field,"email")) snprintf(g_cfg.users[idx].email, sizeof(g_cfg.users[idx].email), "%s",v);
+                else if (!strcmp(field,"must_change")) g_cfg.users[idx].must_change = atoi(v);
+            }
+        }
+        else if (!strcmp(k,"perm_user_control"))      g_cfg.perm_user_control      = atoi(v);
+        else if (!strcmp(k,"perm_user_storm"))        g_cfg.perm_user_storm        = atoi(v);
+        else if (!strcmp(k,"perm_mgr_storm_toggle"))  g_cfg.perm_mgr_storm_toggle  = atoi(v);
+        else if (!strcmp(k,"perm_mgr_rotors"))        g_cfg.perm_mgr_rotors        = atoi(v);
+        else if (!strcmp(k,"perm_mgr_meteo"))         g_cfg.perm_mgr_meteo         = atoi(v);
+        else if (!strcmp(k,"perm_mgr_storm_cfg"))     g_cfg.perm_mgr_storm_cfg     = atoi(v);
+        else if (!strcmp(k,"perm_mgr_settings")) {    /* legacy (pre-split) */
+            g_cfg.perm_mgr_rotors = g_cfg.perm_mgr_meteo = g_cfg.perm_mgr_storm_cfg = atoi(v);
+        }
+        else if (!strcmp(k,"perm_mgr_storm_control")) g_cfg.perm_mgr_storm_control = atoi(v);
+        else if (!strcmp(k,"perm_mgr_logclear"))      g_cfg.perm_mgr_logclear      = atoi(v);
+        else if (!strcmp(k,"perm_mgr_power"))         g_cfg.perm_mgr_power         = atoi(v);
         else if (!strcmp(k,"num_rotors")) {
             g_cfg.num_rotors = atoi(v);
             if (g_cfg.num_rotors > MAX_ROTORS) g_cfg.num_rotors = MAX_ROTORS;
@@ -394,6 +814,8 @@ static void cfg_read(const char *path)
                 else if (!strcmp(field,"pos_lat"))             r->pos_lat              = atof(v);
                 else if (!strcmp(field,"pos_lon"))             r->pos_lon              = atof(v);
                 else if (!strcmp(field,"map_line_len_m"))      r->map_line_len_m       = atof(v);
+                else if (!strcmp(field,"prop_band"))  snprintf(r->prop_band, sizeof(r->prop_band), "%s",v);
+                else if (!strcmp(field,"bands"))      snprintf(r->bands, sizeof(r->bands), "%s",v);
             }
         }
     }
@@ -429,6 +851,7 @@ static int cfg_write(void)
     fprintf(f, "# Wind monitor\n");
     fprintf(f, "wind_enabled=%d\n",         g_cfg.wind_enabled);
     fprintf(f, "wind_source=%s\n",          g_cfg.wind_source[0] ? g_cfg.wind_source : "openmeteo");
+    fprintf(f, "wind_priority=%s\n",        g_cfg.wind_priority);
     fprintf(f, "wind_lat=%.6f\n",           g_cfg.wind_lat);
     fprintf(f, "wind_lon=%.6f\n",           g_cfg.wind_lon);
     fprintf(f, "wind_interval_min=%d\n",    g_cfg.wind_interval_min);
@@ -459,7 +882,44 @@ static int cfg_write(void)
     fprintf(f, "session_timeout_min=%d\n",  g_cfg.session_timeout_min);
     fprintf(f, "web_password=%s\n",        g_cfg.web_password);
     fprintf(f, "web_view_password=%s\n\n", g_cfg.web_view_password);
-    fprintf(f, "# Rotors\n");
+    fprintf(f, "# SMTP mail notifications\n");
+    fprintf(f, "smtp_enabled=%d\n",   g_cfg.smtp_enabled);
+    fprintf(f, "smtp_host=%s\n",      g_cfg.smtp_host);
+    fprintf(f, "smtp_port=%d\n",      g_cfg.smtp_port > 0 ? g_cfg.smtp_port : 587);
+    fprintf(f, "smtp_security=%s\n",  g_cfg.smtp_security[0] ? g_cfg.smtp_security : "starttls");
+    fprintf(f, "smtp_user=%s\n",      g_cfg.smtp_user);
+    fprintf(f, "smtp_pass=%s\n",      g_cfg.smtp_pass);
+    fprintf(f, "smtp_from=%s\n",      g_cfg.smtp_from);
+    fprintf(f, "smtp_to=%s\n",        g_cfg.smtp_to);
+    fprintf(f, "web_base_url=%s\n",   g_cfg.web_base_url);
+    fprintf(f, "prop_enabled=%d\n",   g_cfg.prop_enabled);
+    fprintf(f, "prop_watts=%d\n",     g_cfg.prop_watts);
+    fprintf(f, "prop_mode=%s\n",      g_cfg.prop_mode[0] ? g_cfg.prop_mode : "CW");
+    fprintf(f, "prop_server=%s\n",    g_cfg.prop_server[0] ? g_cfg.prop_server : "ohb.hamclock.app");
+    fprintf(f, "smtp_ev_storm=%d\n",    g_cfg.smtp_ev_storm);
+    fprintf(f, "smtp_ev_fallback=%d\n", g_cfg.smtp_ev_fallback);
+    fprintf(f, "smtp_ev_rotor=%d\n",    g_cfg.smtp_ev_rotor);
+    fprintf(f, "smtp_ev_start=%d\n\n",  g_cfg.smtp_ev_start);
+    fprintf(f, "# Web accounts (role: 0=user 1=manager 2=admin)\n");
+    fprintf(f, "num_users=%d\n", g_cfg.num_users);
+    for (int i = 0; i < g_cfg.num_users; i++) {
+        fprintf(f, "user%d_name=%s\n",  i, g_cfg.users[i].name);
+        fprintf(f, "user%d_hash=%s\n",  i, g_cfg.users[i].hash);
+        fprintf(f, "user%d_role=%d\n",  i, g_cfg.users[i].role);
+        fprintf(f, "user%d_email=%s\n", i, g_cfg.users[i].email);
+        fprintf(f, "user%d_must_change=%d\n", i, g_cfg.users[i].must_change);
+    }
+    fprintf(f, "\n# Role permissions\n");
+    fprintf(f, "perm_user_control=%d\n",      g_cfg.perm_user_control);
+    fprintf(f, "perm_user_storm=%d\n",        g_cfg.perm_user_storm);
+    fprintf(f, "perm_mgr_storm_toggle=%d\n",  g_cfg.perm_mgr_storm_toggle);
+    fprintf(f, "perm_mgr_rotors=%d\n",        g_cfg.perm_mgr_rotors);
+    fprintf(f, "perm_mgr_meteo=%d\n",         g_cfg.perm_mgr_meteo);
+    fprintf(f, "perm_mgr_storm_cfg=%d\n",     g_cfg.perm_mgr_storm_cfg);
+    fprintf(f, "perm_mgr_storm_control=%d\n", g_cfg.perm_mgr_storm_control);
+    fprintf(f, "perm_mgr_logclear=%d\n",      g_cfg.perm_mgr_logclear);
+    fprintf(f, "perm_mgr_power=%d\n",         g_cfg.perm_mgr_power);
+    fprintf(f, "\n# Rotors\n");
     fprintf(f, "num_rotors=%d\n\n", g_cfg.num_rotors);
     for (int i = 0; i < g_cfg.num_rotors; i++) {
         WebRotorCfg *r = &g_cfg.rotors[i];
@@ -476,6 +936,8 @@ static int cfg_write(void)
         fprintf(f, "rotor%d_simulate=%d\n",             i, r->simulate);
         fprintf(f, "rotor%d_pos_lat=%.6f\n",             i, r->pos_lat);
         fprintf(f, "rotor%d_pos_lon=%.6f\n",             i, r->pos_lon);
+        fprintf(f, "rotor%d_prop_band=%s\n",             i, r->prop_band);
+        fprintf(f, "rotor%d_bands=%s\n",                 i, r->bands);
         fprintf(f, "rotor%d_map_line_len_m=%.2f\n\n",    i, r->map_line_len_m);
     }
     fclose(f);
@@ -501,6 +963,7 @@ static int config_to_json(char *buf, size_t sz)
     JS("logfile",       g_cfg.logfile);
     JI("wind_enabled",  g_cfg.wind_enabled);
     JS("wind_source",   g_cfg.wind_source);
+    JS("wind_priority", g_cfg.wind_priority);
     JF("wind_lat",      g_cfg.wind_lat);
     JF("wind_lon",      g_cfg.wind_lon);
     JI("wind_interval_min",        g_cfg.wind_interval_min);
@@ -529,6 +992,33 @@ static int config_to_json(char *buf, size_t sz)
     /* Never send actual passwords to client — send set/not-set flags only */
     JI("web_password_set",      g_cfg.web_password[0]      ? 1 : 0);
     JI("web_view_password_set", g_cfg.web_view_password[0] ? 1 : 0);
+    /* SMTP (password itself never sent) */
+    JI("smtp_enabled",   g_cfg.smtp_enabled);
+    JS("smtp_host",      g_cfg.smtp_host);
+    JI("smtp_port",      g_cfg.smtp_port > 0 ? g_cfg.smtp_port : 587);
+    JS("smtp_security",  g_cfg.smtp_security[0] ? g_cfg.smtp_security : "starttls");
+    JS("smtp_user",      g_cfg.smtp_user);
+    JI("smtp_pass_set",  g_cfg.smtp_pass[0] ? 1 : 0);
+    JS("smtp_from",      g_cfg.smtp_from);
+    JS("smtp_to",        g_cfg.smtp_to);
+    JS("web_base_url",   g_cfg.web_base_url);
+    JI("prop_enabled",   g_cfg.prop_enabled);
+    JI("prop_watts",     g_cfg.prop_watts);
+    JS("prop_mode",      g_cfg.prop_mode);
+    JS("prop_server",    g_cfg.prop_server);
+    JI("smtp_ev_storm",    g_cfg.smtp_ev_storm);
+    JI("smtp_ev_fallback", g_cfg.smtp_ev_fallback);
+    JI("smtp_ev_rotor",    g_cfg.smtp_ev_rotor);
+    JI("smtp_ev_start",    g_cfg.smtp_ev_start);
+    JI("perm_user_control",      g_cfg.perm_user_control);
+    JI("perm_user_storm",        g_cfg.perm_user_storm);
+    JI("perm_mgr_storm_toggle",  g_cfg.perm_mgr_storm_toggle);
+    JI("perm_mgr_rotors",        g_cfg.perm_mgr_rotors);
+    JI("perm_mgr_meteo",         g_cfg.perm_mgr_meteo);
+    JI("perm_mgr_storm_cfg",     g_cfg.perm_mgr_storm_cfg);
+    JI("perm_mgr_storm_control", g_cfg.perm_mgr_storm_control);
+    JI("perm_mgr_logclear",      g_cfg.perm_mgr_logclear);
+    JI("perm_mgr_power",         g_cfg.perm_mgr_power);
     JI("num_rotors",           g_cfg.num_rotors);
     /* Rotors array */
     len += snprintf(buf+len, sz-len, "\"rotors\":[");
@@ -539,19 +1029,28 @@ static int config_to_json(char *buf, size_t sz)
         json_escape(r->name,    ename, sizeof(ename));
         json_escape(r->by_path, ebp,   sizeof(ebp));
         json_escape(r->protocol[0] ? r->protocol : "YAESU", eprot, sizeof(eprot));
+        char epb[136], ebd[200];
+        json_escape(r->prop_band, epb, sizeof(epb));
+        json_escape(r->bands,     ebd, sizeof(ebd));
         len += snprintf(buf+len, sz-len,
             "{\"name\":\"%s\",\"by_path\":\"%s\",\"protocol\":\"%s\","
             "\"baud\":%d,\"offset\":%d,\"storm_enabled\":%d,"
             "\"storm_offset\":%d,\"always_controllable\":%d,\"simulate\":%d,\"return_timeout_min\":%d,"
-            "\"pos_lat\":%.6f,\"pos_lon\":%.6f,\"map_line_len_m\":%.2f}",
+            "\"pos_lat\":%.6f,\"pos_lon\":%.6f,\"map_line_len_m\":%.2f,\"prop_band\":\"%s\",\"bands\":\"%s\"}",
             ename, ebp, eprot,
             r->baud > 0 ? r->baud : 9600, r->offset,
             r->storm_enabled, r->storm_offset, r->always_controllable, r->simulate, r->return_timeout_min,
-            r->pos_lat, r->pos_lon, r->map_line_len_m);
+            r->pos_lat, r->pos_lon, r->map_line_len_m, epb, ebd);
+    }
+    /* Accounts: names + roles only — never the hashes */
+    len += snprintf(buf+len, sz-len, "],\"users\":[");
+    for (int i = 0; i < g_cfg.num_users && len < (int)sz-120; i++) {
+        char ename[80];
+        json_escape(g_cfg.users[i].name, ename, sizeof(ename));
+        len += snprintf(buf+len, sz-len, "%s{\"name\":\"%s\",\"role\":%d}",
+                        i ? "," : "", ename, g_cfg.users[i].role);
     }
     len += snprintf(buf+len, sz-len, "]}");
-    /* Remove last trailing comma before rotors (from the JI/JS macros) */
-    /* Actually there's no trailing comma since rotors array ends with ]} */
 #undef JS
 #undef JI
 #undef JF
@@ -575,6 +1074,7 @@ static void json_to_config(const char *json, WebConfig *c)
     GS("logfile",        c->logfile,     sizeof(c->logfile));
     GI("wind_enabled",   c->wind_enabled);
     GS("wind_source",    c->wind_source, sizeof(c->wind_source));
+    GS("wind_priority",  c->wind_priority, sizeof(c->wind_priority));
     GF("wind_lat",       c->wind_lat);
     GF("wind_lon",       c->wind_lon);
     GI("wind_interval_min",        c->wind_interval_min);
@@ -587,6 +1087,34 @@ static void json_to_config(const char *json, WebConfig *c)
     GS("wind_ecowitt_passkey",     c->wind_ecowitt_passkey,    sizeof(c->wind_ecowitt_passkey));
     GS("wind_ecowitt_fallback",    c->wind_ecowitt_fallback,   sizeof(c->wind_ecowitt_fallback));
     GI("wind_ecowitt_fallback_min",c->wind_ecowitt_fallback_min);
+    GI("smtp_enabled",   c->smtp_enabled);
+    GS("smtp_host",      c->smtp_host,     sizeof(c->smtp_host));
+    GI("smtp_port",      c->smtp_port);
+    GS("smtp_security",  c->smtp_security, sizeof(c->smtp_security));
+    GS("smtp_user",      c->smtp_user,     sizeof(c->smtp_user));
+    /* smtp_pass: only overwrite when a non-empty value is posted */
+    { char sp[96]; if (json_field_s(json,"smtp_pass",sp,sizeof(sp))==0 && sp[0])
+        snprintf(c->smtp_pass, sizeof(c->smtp_pass), "%s", sp); }
+    GS("smtp_from",      c->smtp_from,     sizeof(c->smtp_from));
+    GS("smtp_to",        c->smtp_to,       sizeof(c->smtp_to));
+    GS("web_base_url",   c->web_base_url,  sizeof(c->web_base_url));
+    GI("prop_enabled",   c->prop_enabled);
+    GI("prop_watts",     c->prop_watts);
+    GS("prop_mode",      c->prop_mode,     sizeof(c->prop_mode));
+    GS("prop_server",    c->prop_server,   sizeof(c->prop_server));
+    GI("smtp_ev_storm",    c->smtp_ev_storm);
+    GI("smtp_ev_fallback", c->smtp_ev_fallback);
+    GI("smtp_ev_rotor",    c->smtp_ev_rotor);
+    GI("smtp_ev_start",    c->smtp_ev_start);
+    GI("perm_user_control",      c->perm_user_control);
+    GI("perm_user_storm",        c->perm_user_storm);
+    GI("perm_mgr_storm_toggle",  c->perm_mgr_storm_toggle);
+    GI("perm_mgr_rotors",        c->perm_mgr_rotors);
+    GI("perm_mgr_meteo",         c->perm_mgr_meteo);
+    GI("perm_mgr_storm_cfg",     c->perm_mgr_storm_cfg);
+    GI("perm_mgr_storm_control", c->perm_mgr_storm_control);
+    GI("perm_mgr_logclear",      c->perm_mgr_logclear);
+    GI("perm_mgr_power",         c->perm_mgr_power);
     GS("wind_ecowitt_fwd_host",    c->wind_ecowitt_fwd_host,   sizeof(c->wind_ecowitt_fwd_host));
     GI("wind_ecowitt_fwd_port",    c->wind_ecowitt_fwd_port);
     GS("wind_ecowitt_fwd_path",    c->wind_ecowitt_fwd_path,   sizeof(c->wind_ecowitt_fwd_path));
@@ -645,6 +1173,8 @@ static void json_to_config(const char *json, WebConfig *c)
                 d=json_field_d(obj,"pos_lat");              if(!JISNAN(d)) r->pos_lat=d;
                 d=json_field_d(obj,"pos_lon");              if(!JISNAN(d)) r->pos_lon=d;
                 d=json_field_d(obj,"map_line_len_m");       if(!JISNAN(d)) r->map_line_len_m=d;
+                json_field_s(obj,"prop_band", r->prop_band, sizeof(r->prop_band));
+                json_field_s(obj,"bands",     r->bands,     sizeof(r->bands));
                 free(obj);
                 ri++;
             }
@@ -1164,12 +1694,14 @@ static void udp_send_local(const char *msg)
     close(s);
 }
 
-static void send_goto(const char *rotor_name, double az)
+static void send_goto(const char *rotor_name, double az, int admin)
 {
+    /* <admin>1</admin> lets the rotor server bypass the storm GOTO block —
+     * only added for commands authorised with the admin password. */
     char xml[256];
     snprintf(xml, sizeof(xml),
-        "<N1MMRotor><rotor>%s</rotor><goazi>%.1f</goazi><offset>0</offset></N1MMRotor>",
-        rotor_name, az);
+        "<N1MMRotor><rotor>%s</rotor><goazi>%.1f</goazi><offset>0</offset>%s</N1MMRotor>",
+        rotor_name, az, admin ? "<admin>1</admin>" : "");
     udp_send_local(xml);
 }
 
@@ -1239,6 +1771,8 @@ static void serve_file(int fd, const char *path)
     else if (strstr(path,".css"))  ct="text/css";
     else if (strstr(path,".js"))   ct="application/javascript";
     else if (strstr(path,".svg"))  ct="image/svg+xml";
+    else if (strstr(path,".png"))  ct="image/png";
+    else if (strstr(path,".webmanifest")) ct="application/manifest+json";
     dprintf(fd,"HTTP/1.1 200 OK\r\nContent-Type: %s\r\nContent-Length: %ld\r\n"
                "Cache-Control: no-cache\r\n\r\n",ct,sz);
     char fbuf[4096]; size_t nr;
@@ -1248,6 +1782,31 @@ static void serve_file(int fd, const char *path)
 }
 
 /* GET /api/status → JSON */
+/* GET /api/rotors — public: rotor names + the bands each antenna covers, so
+ * clients can follow N1MM's band (Windows client: RadioInfo on UDP 12060).
+ * "bands" = rotorN_bands; "prop_band" = the VOACAP overlay bands, which a
+ * client uses when bands is empty (and the rotor name after that). */
+static void api_rotors(int fd)
+{
+    char buf[8192]; int len = 0;
+    len += snprintf(buf + len, sizeof(buf) - len, "{\"rotors\":[");
+    for (int i = 0; i < g_cfg.num_rotors && len < (int)sizeof(buf) - 400; i++) {
+        const WebRotorCfg *r = &g_cfg.rotors[i];
+        char en[160], eb[200], ep[136];
+        json_escape(r->name, en, sizeof(en));
+        json_escape(r->bands, eb, sizeof(eb));
+        json_escape(r->prop_band, ep, sizeof(ep));
+        len += snprintf(buf + len, sizeof(buf) - len,
+                        "%s{\"name\":\"%s\",\"bands\":\"%s\",\"prop_band\":\"%s\"}",
+                        i ? "," : "", en, eb, ep);
+    }
+    len += snprintf(buf + len, sizeof(buf) - len, "]}");
+    dprintf(fd, "HTTP/1.1 200 OK\r\nContent-Type: application/json\r\n"
+                "Access-Control-Allow-Origin: *\r\nCache-Control: no-cache\r\n"
+                "Content-Length: %d\r\n\r\n", len);
+    send(fd, buf, (size_t)len, MSG_NOSIGNAL);
+}
+
 static void api_status(int fd)
 {
     char buf[4096]; int len = 0;
@@ -1281,9 +1840,10 @@ static void api_status(int fd)
     }
     len+=snprintf(buf+len,sizeof(buf)-len,
                   ",\"auth_required\":%s,\"control_required\":%s"
-                  ",\"version\":\"%s\",\"author\":\"PD5DJ\"}",
-                  g_cfg.web_password[0]      ? "true":"false",
-                  g_cfg.web_view_password[0] ? "true":"false",
+                  ",\"accounts\":%d,\"version\":\"%s\",\"author\":\"PA5DJ\"}",
+                  (g_cfg.web_password[0] || g_cfg.num_users > 0) ? "true":"false",
+                  auth_configured() ? "true":"false",
+                  g_cfg.num_users,
                   VERSION);
     pthread_mutex_unlock(&g_state_lock);
     dprintf(fd,
@@ -1319,39 +1879,330 @@ static void api_hist(int fd)
 }
 
 /* POST /api/login
- * Accepts view password OR operator password.
- * Returns token + "operator":1 when operator password matched. */
+ * Body: {"username":"..","password":".."} — username empty/absent = legacy
+ * password-only login (admin password → role 2, control password → role 0).
+ * Returns token + role (0=user 1=manager 2=admin); "operator" kept for
+ * backward compatibility (role == 2). */
 static void api_login(int fd, const char *body)
 {
     if (!body) { dprintf(fd,"HTTP/1.1 400 Bad Request\r\nContent-Length: 0\r\n\r\n"); return; }
-    char pw[64]; json_field_s(body,"password",pw,sizeof(pw));
+    char user[32] = ""; char pw[64] = "";
+    json_field_s(body,"username",user,sizeof(user));
+    json_field_s(body,"password",pw,sizeof(pw));
 
-    int is_operator = 0;
-    int ok = 0;
+    int role = -1;
+    int must_change = 0;
 
-    /* No passwords set → always OK as operator */
-    if (!g_cfg.web_password[0] && !g_cfg.web_view_password[0]) { ok = 1; is_operator = 1; }
-    /* Operator password match */
-    else if (g_cfg.web_password[0] && !strcmp(pw, g_cfg.web_password))      { ok = 1; is_operator = 1; }
-    /* View-only password match */
-    else if (g_cfg.web_view_password[0] && !strcmp(pw, g_cfg.web_view_password)) { ok = 1; is_operator = 0; }
-    /* No view password set but operator password matches → operator */
-    else if (!g_cfg.web_view_password[0] && g_cfg.web_password[0] && !strcmp(pw, g_cfg.web_password)) { ok = 1; is_operator = 1; }
+    if (!auth_configured()) {
+        role = 2;                                  /* no auth configured → admin */
+        user[0] = '\0';
+    } else if (user[0]) {
+        role = user_check(user, pw);               /* account login */
+        if (role >= 0) {
+            int idx = user_find(user);
+            if (idx >= 0) must_change = g_cfg.users[idx].must_change;
+        }
+    } else {
+        /* Legacy password-only login */
+        if      (g_cfg.web_password[0]      && !strcmp(pw, g_cfg.web_password))      role = 2;
+        else if (g_cfg.web_view_password[0] && !strcmp(pw, g_cfg.web_view_password)) role = 0;
+    }
 
-    if (ok) {
-        char tok[TOKEN_LEN+1]; token_generate(tok); token_store(tok);
-        char resp[128];
-        int l = snprintf(resp, sizeof(resp), "{\"token\":\"%s\",\"operator\":%d}", tok, is_operator);
+    if (role >= 0) {
+        double rd = json_field_d(body, "remember");
+        int remember = (!JISNAN(rd) && rd >= 1) ? 1 : 0;
+        char tok[TOKEN_LEN+1]; token_generate(tok); token_store(tok, role, user, remember);
+        char resp[200];
+        int l = snprintf(resp, sizeof(resp),
+                         "{\"token\":\"%s\",\"role\":%d,\"operator\":%d,\"must_change\":%d}",
+                         tok, role, role >= 2 ? 1 : 0, must_change);
         dprintf(fd,"HTTP/1.1 200 OK\r\nContent-Type: application/json\r\nContent-Length: %d\r\n\r\n%s",l,resp);
     } else {
-        const char *resp="{\"error\":\"wrong password\"}";
+        const char *resp="{\"error\":\"wrong credentials\"}";
         dprintf(fd,"HTTP/1.1 401 Unauthorized\r\nContent-Type: application/json\r\nContent-Length: %zu\r\n\r\n%s",strlen(resp),resp);
     }
 }
 
-/* POST /api/goto — always allowed, no auth required */
+/* ─── Accounts API (admin only) ──────────────────────────────────────────── */
+/* GET  /api/users → [{"name","role","email","must_change"},...]
+ * POST /api/users {action, name, email?, role?, password?}
+ *   "add":    with "password" the account is created with it, ready to log
+ *             in (first-run setup and the manual option in the Accounts
+ *             tab). Otherwise a generated temporary password is mailed to
+ *             the e-mail address and the user must change it at first
+ *             login; when mailing is off/failed the temp password is
+ *             returned once in the response ("temp_pw") so the admin can
+ *             hand it over.
+ *   "reset":  new temporary password (same mail/return rules as add).
+ *   "update": change role and/or e-mail (an "email" key present in the
+ *             body always applies, so an empty value clears the address),
+ *             and set the password directly when given.
+ *   "delete": remove the account. */
+static void api_users(int fd, const char *req, int is_post)
+{
+    if (token_role(http_bearer(req)) < 2) {
+        dprintf(fd,"HTTP/1.1 401 Unauthorized\r\nContent-Length: 0\r\n\r\n"); return;
+    }
+    char extra[256] = "";   /* extra JSON fields for the response */
+    if (is_post) {
+        const char *body = http_body(req);
+        if (!body) { dprintf(fd,"HTTP/1.1 400 Bad Request\r\nContent-Length: 0\r\n\r\n"); return; }
+        char action[16]="", name[32]="", pw[64]="", email[64]="";
+        json_field_s(body,"action",action,sizeof(action));
+        json_field_s(body,"name",  name,  sizeof(name));
+        json_field_s(body,"password",pw,  sizeof(pw));
+        json_field_s(body,"email", email, sizeof(email));
+        double rd = json_field_d(body,"role");
+        int role = JISNAN(rd) ? 0 : (int)rd;
+        if (role < 0) role = 0;
+        if (role > 2) role = 2;
+
+        int idx = user_find(name);
+        int ok = 0;
+
+        if ((!strcmp(action,"add") && name[0] && idx < 0 &&
+             g_cfg.num_users < MAX_WEB_USERS) ||
+            (!strcmp(action,"reset") && idx >= 0)) {
+            int adding = (idx < 0);
+            if (adding) {
+                idx = g_cfg.num_users++;
+                memset(&g_cfg.users[idx], 0, sizeof(g_cfg.users[idx]));
+                snprintf(g_cfg.users[idx].name, sizeof(g_cfg.users[idx].name), "%s", name);
+                snprintf(g_cfg.users[idx].email, sizeof(g_cfg.users[idx].email), "%s", email);
+                g_cfg.users[idx].role = role;
+                /* Accounts replace the legacy passwords: once an admin
+                 * account exists, the old passwords are retired. */
+                if (role >= 2 && (g_cfg.web_password[0] || g_cfg.web_view_password[0])) {
+                    g_cfg.web_password[0]      = '\0';
+                    g_cfg.web_view_password[0] = '\0';
+                }
+            }
+            /* Explicit password given (first-run setup): use it as-is */
+            if (adding && pw[0]) {
+                user_hash_make(pw, g_cfg.users[idx].hash, sizeof(g_cfg.users[idx].hash));
+                g_cfg.users[idx].must_change = 0;
+                cfg_write();
+                goto respond;
+            }
+            /* Temporary password; the user must change it at first login */
+            char tpw[12];
+            temp_password(tpw, sizeof(tpw));
+            user_hash_make(tpw, g_cfg.users[idx].hash, sizeof(g_cfg.users[idx].hash));
+            g_cfg.users[idx].must_change = 1;
+
+            int mailed = 0;
+            if (g_cfg.smtp_enabled && g_cfg.users[idx].email[0]) {
+                char mbody[1024];
+                snprintf(mbody, sizeof(mbody),
+                    "<p>Hello <b>%s</b>,</p>"
+                    "<p>%s on the N1MM Rotor Server.</p>"
+                    "<div style=\"background:#f0f2f5;border:1px solid #d0d8e8;"
+                    "border-radius:8px;padding:14px 18px;margin:14px 0;"
+                    "font-family:Consolas,monospace;font-size:14px\">"
+                    "Username: <b>%s</b><br>"
+                    "Temporary password: <b style=\"font-size:16px\">%s</b></div>"
+                    "<p>Log in at the rotor server web interface; you will be "
+                    "asked to set your own password.</p>",
+                    g_cfg.users[idx].name,
+                    adding ? "An account has been created for you"
+                           : "Your password has been reset",
+                    g_cfg.users[idx].name, tpw);
+                if (web_smtp_send(NULL,0,NULL,NULL,NULL,NULL, g_cfg.users[idx].email,
+                                  adding ? "Your N1MM Rotor Server account"
+                                         : "N1MM Rotor Server password reset",
+                                  mbody, NULL, 0) == 0)
+                    mailed = 1;
+            }
+            if (mailed) {
+                snprintf(extra, sizeof(extra), ",\"mailed\":1");
+            } else {
+                /* no mail possible — hand the temp password to the admin once */
+                char epw[24];
+                json_escape(tpw, epw, sizeof(epw));
+                snprintf(extra, sizeof(extra), ",\"mailed\":0,\"temp_pw\":\"%s\"", epw);
+            }
+            ok = 1;
+        } else if (!strcmp(action,"update") && idx >= 0) {
+            g_cfg.users[idx].role = role;
+            if (strstr(body, "\"email\""))   /* key present: empty clears it */
+                snprintf(g_cfg.users[idx].email, sizeof(g_cfg.users[idx].email), "%s", email);
+            if (pw[0]) {
+                user_hash_make(pw, g_cfg.users[idx].hash, sizeof(g_cfg.users[idx].hash));
+                g_cfg.users[idx].must_change = 0;
+            }
+            ok = 1;
+        } else if (!strcmp(action,"delete") && idx >= 0) {
+            for (int i = idx; i < g_cfg.num_users - 1; i++)
+                g_cfg.users[i] = g_cfg.users[i+1];
+            g_cfg.num_users--;
+            ok = 1;
+        }
+        if (!ok) { dprintf(fd,"HTTP/1.1 400 Bad Request\r\nContent-Length: 0\r\n\r\n"); return; }
+        cfg_write();
+    }
+respond:;
+    /* Respond with the (updated) account list */
+    char buf[2048]; int len = 0;
+    len += snprintf(buf+len, sizeof(buf)-len, "{\"users\":[");
+    for (int i = 0; i < g_cfg.num_users && len < (int)sizeof(buf)-220; i++) {
+        char ename[80], eml[140];
+        json_escape(g_cfg.users[i].name,  ename, sizeof(ename));
+        json_escape(g_cfg.users[i].email, eml,   sizeof(eml));
+        len += snprintf(buf+len, sizeof(buf)-len,
+                        "%s{\"name\":\"%s\",\"role\":%d,\"email\":\"%s\",\"must_change\":%d}",
+                        i ? "," : "", ename, g_cfg.users[i].role, eml,
+                        g_cfg.users[i].must_change);
+    }
+    len += snprintf(buf+len, sizeof(buf)-len, "]%s}", extra);
+    dprintf(fd,"HTTP/1.1 200 OK\r\nContent-Type: application/json\r\nContent-Length: %d\r\n\r\n%s",len,buf);
+}
+
+/* POST /api/change-password {password} — logged-in account changes its own
+ * password (also clears the must_change flag set by add/reset). */
+static void api_change_password(int fd, const char *req)
+{
+    const char *tok = http_bearer(req);
+    if (token_role(tok) < 0) {
+        dprintf(fd,"HTTP/1.1 401 Unauthorized\r\nContent-Length: 0\r\n\r\n"); return;
+    }
+    char uname[32];
+    if (token_user(tok, uname, sizeof(uname)) != 0 || !uname[0]) {
+        const char *r = "{\"error\":\"not an account login\"}";
+        dprintf(fd,"HTTP/1.1 400 Bad Request\r\nContent-Type: application/json\r\nContent-Length: %zu\r\n\r\n%s",strlen(r),r);
+        return;
+    }
+    const char *body = http_body(req);
+    char pw[64] = "";
+    if (body) json_field_s(body,"password",pw,sizeof(pw));
+    if (strlen(pw) < 4) {
+        const char *r = "{\"error\":\"password too short\"}";
+        dprintf(fd,"HTTP/1.1 400 Bad Request\r\nContent-Type: application/json\r\nContent-Length: %zu\r\n\r\n%s",strlen(r),r);
+        return;
+    }
+    int idx = user_find(uname);
+    if (idx < 0) { dprintf(fd,"HTTP/1.1 400 Bad Request\r\nContent-Length: 0\r\n\r\n"); return; }
+    user_hash_make(pw, g_cfg.users[idx].hash, sizeof(g_cfg.users[idx].hash));
+    g_cfg.users[idx].must_change = 0;
+    cfg_write();
+    dprintf(fd,"HTTP/1.1 200 OK\r\nContent-Length: 8\r\n\r\n{\"ok\":1}");
+}
+
+/* POST /api/forgot-password {username} — public. When the account exists,
+ * has an e-mail address and mailing is enabled, a new temporary password is
+ * mailed. The response is always the same (no account enumeration). */
+static void api_forgot_password(int fd, const char *req)
+{
+    static time_t last_reset[MAX_WEB_USERS];   /* anti-abuse cooldown */
+    const char *body = http_body(req);
+    char name[32] = "";
+    if (body) json_field_s(body,"username",name,sizeof(name));
+    int idx = name[0] ? user_find(name) : -1;
+    if (idx >= 0 && g_cfg.smtp_enabled && g_cfg.users[idx].email[0] &&
+        time(NULL) - last_reset[idx] > 300) {
+        last_reset[idx] = time(NULL);
+        char tpw[12];
+        temp_password(tpw, sizeof(tpw));
+        user_hash_make(tpw, g_cfg.users[idx].hash, sizeof(g_cfg.users[idx].hash));
+        g_cfg.users[idx].must_change = 1;
+        cfg_write();
+        char mbody[1024];
+        snprintf(mbody, sizeof(mbody),
+            "<p>Hello <b>%s</b>,</p>"
+            "<p>A password reset was requested for your account on the "
+            "N1MM Rotor Server.</p>"
+            "<div style=\"background:#f0f2f5;border:1px solid #d0d8e8;"
+            "border-radius:8px;padding:14px 18px;margin:14px 0;"
+            "font-family:Consolas,monospace;font-size:14px\">"
+            "Username: <b>%s</b><br>"
+            "Temporary password: <b style=\"font-size:16px\">%s</b></div>"
+            "<p>Log in at the rotor server web interface; you will be asked "
+            "to set your own password. If you did not request this reset you "
+            "can ignore this mail.</p>",
+            g_cfg.users[idx].name, g_cfg.users[idx].name, tpw);
+        web_smtp_send(NULL,0,NULL,NULL,NULL,NULL, g_cfg.users[idx].email,
+                      "N1MM Rotor Server password reset", mbody, NULL, 0);
+    }
+    const char *r = "{\"ok\":1,\"info\":\"If the account exists and has an "
+                    "e-mail address, a reset mail has been sent.\"}";
+    dprintf(fd,"HTTP/1.1 200 OK\r\nContent-Type: application/json\r\nContent-Length: %zu\r\n\r\n%s",strlen(r),r);
+}
+
+/* ─── SMTP test mail (admin only) ────────────────────────────────────────── */
+/* POST /api/smtp-test — uses the posted form values (password falls back to
+ * the stored one) and sends a test mail synchronously via curl. */
+static void api_smtp_test(int fd, const char *req)
+{
+    if (token_role(http_bearer(req)) < 2) {
+        dprintf(fd,"HTTP/1.1 401 Unauthorized\r\nContent-Length: 0\r\n\r\n"); return;
+    }
+    const char *body = http_body(req);
+    char host[128]="", sec[12]="starttls", user[96]="", pass[96]="", from[96]="", to[192]="";
+    int port = 587;
+    if (body) {
+        json_field_s(body,"smtp_host",host,sizeof(host));
+        json_field_s(body,"smtp_security",sec,sizeof(sec));
+        json_field_s(body,"smtp_user",user,sizeof(user));
+        json_field_s(body,"smtp_pass",pass,sizeof(pass));
+        json_field_s(body,"smtp_from",from,sizeof(from));
+        json_field_s(body,"smtp_to",to,sizeof(to));
+        double pd = json_field_d(body,"smtp_port");
+        if (!JISNAN(pd) && (int)pd > 0) port = (int)pd;
+    }
+    char err[512] = "";
+    int rc = web_smtp_send(host, port, sec, user, pass, from, to,
+                           "N1MM Rotor Server - test mail",
+                           "<p>Your SMTP settings are working correctly.</p>"
+                           "<p>This rotor server can now mail account "
+                           "passwords, password resets and storm/rotor "
+                           "notifications.</p>",
+                           err, sizeof(err));
+    char eout[600]; json_escape(err, eout, sizeof(eout));
+    char resp[760];
+    int l = snprintf(resp,sizeof(resp),"{\"ok\":%d,\"detail\":\"%s\"}",
+                     rc==0 ? 1 : 0, rc==0 ? "sent" : eout);
+    dprintf(fd,"HTTP/1.1 200 OK\r\nContent-Type: application/json\r\nContent-Length: %d\r\n\r\n%s",l,resp);
+}
+
+/* Shared access check for GOTO/STOP. Returns the role (>= 0) when allowed
+ * and fills *storm_override; writes the HTTP error response and returns -1
+ * otherwise. Permission checkboxes (Accounts tab) refine the role rules. */
+static int control_access(int fd, const char *req, int *storm_override)
+{
+    int role = token_role(http_bearer(req));
+    if (role < 0) {
+        dprintf(fd,"HTTP/1.1 401 Unauthorized\r\nContent-Length: 0\r\n\r\n");
+        return -1;
+    }
+    if (role == 0 && !g_cfg.perm_user_control) {
+        const char *r = "{\"error\":\"rotor control is disabled for users\"}";
+        dprintf(fd,"HTTP/1.1 403 Forbidden\r\nContent-Type: application/json\r\nContent-Length: %zu\r\n\r\n%s",strlen(r),r);
+        return -1;
+    }
+    int allow_storm = (role >= 2) ||
+                      (role == 1 && g_cfg.perm_mgr_storm_control) ||
+                      (role == 0 && g_cfg.perm_user_storm);
+    if (!allow_storm) {
+        pthread_mutex_lock(&g_state_lock);
+        int corr = g_wind.correcting;
+        pthread_mutex_unlock(&g_state_lock);
+        if (corr) {
+            const char *r = "{\"error\":\"storm mode active\"}";
+            dprintf(fd,"HTTP/1.1 403 Forbidden\r\nContent-Type: application/json\r\nContent-Length: %zu\r\n\r\n%s",strlen(r),r);
+            return -1;
+        }
+    }
+    *storm_override = allow_storm;
+    return role;
+}
+
+/* POST /api/goto — requires a valid login when auth is configured; the
+ * permission checkboxes decide who may control and who overrides the
+ * storm block. */
 static void api_goto(int fd, const char *req)
 {
+    int storm_override = 0;
+    int role = control_access(fd, req, &storm_override);
+    if (role < 0) return;
     const char *body = http_body(req);
     if (!body) { dprintf(fd,"HTTP/1.1 400 Bad Request\r\nContent-Length: 0\r\n\r\n"); return; }
     char name[64]; double az = json_field_d(body,"az");
@@ -1371,14 +2222,16 @@ static void api_goto(int fd, const char *req)
         }
     }
     pthread_mutex_unlock(&g_state_lock);
-    send_goto(name,az);
+    send_goto(name, az, storm_override);
     sse_push_rotors();
     dprintf(fd,"HTTP/1.1 200 OK\r\nContent-Length: 2\r\n\r\nOK");
 }
 
-/* POST /api/stop — always allowed, no auth required */
+/* POST /api/stop — same access rules as /api/goto */
 static void api_stop(int fd, const char *req)
 {
+    int storm_override = 0;
+    if (control_access(fd, req, &storm_override) < 0) return;
     const char *body = http_body(req);
     if (!body) { dprintf(fd,"HTTP/1.1 400 Bad Request\r\nContent-Length: 0\r\n\r\n"); return; }
     char name[64]; name[0] = '\0';
@@ -1403,7 +2256,7 @@ static void api_stop(int fd, const char *req)
 static void api_heartbeat(int fd, const char *req)
 {
     const char *tok = http_bearer(req);
-    if (g_cfg.web_password[0] && !token_valid(tok)) {
+    if (auth_configured() && !token_valid(tok)) {
         dprintf(fd,"HTTP/1.1 401 Unauthorized\r\nContent-Length: 0\r\n\r\n"); return;
     }
     dprintf(fd,"HTTP/1.1 200 OK\r\nContent-Length: 2\r\n\r\nOK");
@@ -1414,8 +2267,8 @@ static void api_heartbeat(int fd, const char *req)
  * force=1 → immediately apply storm correction, bypassing sustain timer */
 static void api_storm(int fd, const char *req)
 {
-    const char *tok = http_bearer(req);
-    if (g_cfg.web_password[0] && !token_valid(tok)) {
+    int role = token_role(http_bearer(req));
+    if (role < 1 || (role == 1 && !g_cfg.perm_mgr_storm_toggle)) {
         dprintf(fd,"HTTP/1.1 401 Unauthorized\r\nContent-Length: 0\r\n\r\n"); return;
     }
     const char *body = http_body(req);
@@ -1433,38 +2286,21 @@ static void api_storm(int fd, const char *req)
     dprintf(fd,"HTTP/1.1 200 OK\r\nContent-Length: 2\r\n\r\nOK");
 }
 
-/* POST /api/set-password  { "field": "web_password"|"web_view_password", "value": "..." }
- * Saves a single password field without restarting the server. */
-static void api_set_password(int fd, const char *req)
+/* /api/set-password was removed in v2.14 — the legacy admin/control
+ * passwords are replaced by accounts (/api/users). Passwords still present
+ * in the config are accepted at login until an admin account is created. */
+
+/* Restart/reboot/shutdown: admin, or manager when perm_mgr_power is set */
+static int power_access(const char *req)
 {
-    const char *tok = http_bearer(req);
-    if (g_cfg.web_password[0] && !token_valid(tok)) {
-        dprintf(fd,"HTTP/1.1 401 Unauthorized\r\nContent-Length: 0\r\n\r\n"); return;
-    }
-    const char *body = http_body(req);
-    if (!body) { dprintf(fd,"HTTP/1.1 400 Bad Request\r\nContent-Length: 0\r\n\r\n"); return; }
-    char field[32]="", value[64]="";
-    json_field_s(body, "field", field, sizeof(field));
-    json_field_s(body, "value", value, sizeof(value));
-    int clear = !strcmp(value, "__clear__");
-    if (!strcmp(field,"web_password")) {
-        if (clear) g_cfg.web_password[0]      = '\0';
-        else if (value[0]) snprintf(g_cfg.web_password,      sizeof(g_cfg.web_password),      "%s",value);
-    } else if (!strcmp(field,"web_view_password")) {
-        if (clear) g_cfg.web_view_password[0] = '\0';
-        else if (value[0]) snprintf(g_cfg.web_view_password, sizeof(g_cfg.web_view_password), "%s",value);
-    } else {
-        dprintf(fd,"HTTP/1.1 400 Bad Request\r\nContent-Length: 0\r\n\r\n"); return;
-    }
-    cfg_write();
-    dprintf(fd,"HTTP/1.1 200 OK\r\nContent-Length: 8\r\n\r\n{\"ok\":1}");
+    int role = token_role(http_bearer(req));
+    return role >= 2 || (role == 1 && g_cfg.perm_mgr_power);
 }
 
 /* POST /api/reboot */
 static void api_reboot(int fd, const char *req)
 {
-    const char *tok = http_bearer(req);
-    if (g_cfg.web_password[0] && !token_valid(tok)) {
+    if (!power_access(req)) {
         dprintf(fd,"HTTP/1.1 401 Unauthorized\r\nContent-Length: 0\r\n\r\n"); return;
     }
     dprintf(fd,"HTTP/1.1 200 OK\r\nContent-Length: 2\r\n\r\nOK");
@@ -1478,8 +2314,7 @@ static void api_reboot(int fd, const char *req)
 /* POST /api/shutdown */
 static void api_shutdown(int fd, const char *req)
 {
-    const char *tok = http_bearer(req);
-    if (g_cfg.web_password[0] && !token_valid(tok)) {
+    if (!power_access(req)) {
         dprintf(fd,"HTTP/1.1 401 Unauthorized\r\nContent-Length: 0\r\n\r\n"); return;
     }
     dprintf(fd,"HTTP/1.1 200 OK\r\nContent-Length: 2\r\n\r\nOK");
@@ -1491,19 +2326,23 @@ static void api_shutdown(int fd, const char *req)
 }
 
 /* GET /api/events  — SSE stream */
-typedef struct { int fd; } SseArg;
+typedef struct { int fd; char tok[TOKEN_LEN+1]; } SseArg;
 static void *sse_client_thread(void *arg)
 {
     SseArg *a = (SseArg *)arg;
-    int fd = a->fd; free(a);
+    int fd = a->fd;
+    char tok[TOKEN_LEN+1];
+    snprintf(tok, sizeof(tok), "%s", a->tok);
+    free(a);
     dprintf(fd,
         "HTTP/1.1 200 OK\r\n"
         "Content-Type: text/event-stream\r\n"
         "Cache-Control: no-cache\r\n"
         "Connection: keep-alive\r\n"
+        "X-Accel-Buffering: no\r\n"   /* nginx reverse proxy: stream, don't buffer */
         "Access-Control-Allow-Origin: *\r\n\r\n");
     /* Register client BEFORE pushing — otherwise broadcasts miss this fd */
-    sse_add(fd);
+    sse_add(fd, tok);
     /* Send current state to all registered clients (includes this new one) */
     sse_push_rotors();
     sse_push_wind();
@@ -1595,33 +2434,117 @@ static void api_get_config(int fd)
     send(fd, buf, (size_t)len, MSG_NOSIGNAL);
 }
 
-/* POST /api/config — requires admin auth */
+/* ─── VOACAP propagation buffer (declarations; logic further below) ─────── */
+#define PROP_CACHE_MAX   12
+#define PROP_TTL_SECS    3900   /* VOACAP predictions are hourly — cache the hour */
+#define PROP_RETRY_SECS  300    /* wait after a failed/rate-limited fetch        */
+#define PROP_RETRY_CONN  30     /* same, when nothing listens on the server yet    */
+#define PROP_MIN_LEN     4096   /* a one-colour map compresses to ~1 KB: no data   */
+#define PROP_SPACING_SECS 15    /* min gap between two upstream fetches (no bursts) */
+#define PROP_W           720
+#define PROP_H           360
+typedef struct {
+    double         mhz;
+    time_t         fetched;    /* 0 = no data in this slot */
+    time_t         last_try;   /* last upstream attempt (success or failure) */
+    int            utc_hour;
+    unsigned char *data;
+    size_t         len;
+    char           lengths[64];
+    time_t         busy_since; /* being fetched/calculated right now, else 0 */
+    int            took;       /* duration of the last successful fetch (s)  */
+    char           err[80];    /* why the last attempt failed ("" = it didn't) */
+} PropEntry;
+static PropEntry       g_prop[PROP_CACHE_MAX];
+static volatile int    g_prop_kick;   /* config changed: prop_thread looks right away */
+static pthread_mutex_t g_prop_lock = PTHREAD_MUTEX_INITIALIZER;
+
+/* POST /api/config — manager (role 1) or admin (role 2).
+ * An admin may change everything. A manager only gets the sections their
+ * permission checkboxes allow (rotors / meteo / storm settings); everything
+ * else — server, web, SMTP, accounts, permissions — is taken from the
+ * current config regardless of what was posted. */
 static void api_post_config(int fd, const char *req)
 {
-    const char *tok = http_bearer(req);
-    if (g_cfg.web_password[0] && !token_valid(tok)) {
+    int role = token_role(http_bearer(req));
+    int mgr_any = g_cfg.perm_mgr_rotors || g_cfg.perm_mgr_meteo || g_cfg.perm_mgr_storm_cfg;
+    if (role < 1 || (role == 1 && !mgr_any)) {
         dprintf(fd,"HTTP/1.1 401 Unauthorized\r\nContent-Length: 0\r\n\r\n"); return;
     }
     const char *body = http_body(req);
     if (!body) { dprintf(fd,"HTTP/1.1 400 Bad Request\r\nContent-Length: 0\r\n\r\n"); return; }
 
-    /* Parse into a fresh copy of current config, then replace */
-    WebConfig nc = g_cfg;
-    json_to_config(body, &nc);
+    /* Parse the full posted config, then merge per permission */
+    WebConfig in = g_cfg;
+    json_to_config(body, &in);
 
     /* Safety check: reject if parsed rotor count doesn't match num_rotors claim.
      * This catches truncated POST bodies (partial JSON) before they reach disk. */
     double claimed = json_field_d(body, "num_rotors");
-    if (!JISNAN(claimed) && (int)claimed != nc.num_rotors) {
+    if (!JISNAN(claimed) && (int)claimed != in.num_rotors) {
         const char *e = "{\"error\":\"rotor count mismatch — request body may be truncated\"}";
         dprintf(fd,"HTTP/1.1 400 Bad Request\r\nContent-Type: application/json\r\n"
                    "Content-Length: %zu\r\n\r\n%s", strlen(e), e);
         return;
     }
 
+    WebConfig nc;
+    if (role >= 2) {
+        nc = in;
+    } else {
+        nc = g_cfg;
+        if (g_cfg.perm_mgr_rotors) {
+            nc.num_rotors = in.num_rotors;
+            memcpy(nc.rotors, in.rotors, sizeof(nc.rotors));
+            nc.prop_enabled = in.prop_enabled;
+            nc.prop_watts   = in.prop_watts;
+            memcpy(nc.prop_mode,   in.prop_mode,   sizeof(nc.prop_mode));
+            memcpy(nc.prop_server, in.prop_server, sizeof(nc.prop_server));
+        }
+        if (g_cfg.perm_mgr_meteo) {
+            nc.wind_enabled = in.wind_enabled;
+            snprintf(nc.wind_source,   sizeof(nc.wind_source),   "%s", in.wind_source);
+            snprintf(nc.wind_priority, sizeof(nc.wind_priority), "%s", in.wind_priority);
+            nc.wind_lat = in.wind_lat;
+            nc.wind_lon = in.wind_lon;
+            nc.wind_interval_min = in.wind_interval_min;
+            snprintf(nc.wind_serial_device, sizeof(nc.wind_serial_device), "%s", in.wind_serial_device);
+            nc.wind_serial_baud = in.wind_serial_baud;
+            nc.wind_udp_port    = in.wind_udp_port;
+            snprintf(nc.wind_owm_apikey,  sizeof(nc.wind_owm_apikey),  "%s", in.wind_owm_apikey);
+            snprintf(nc.wind_wapi_apikey, sizeof(nc.wind_wapi_apikey), "%s", in.wind_wapi_apikey);
+            nc.wind_ecowitt_port = in.wind_ecowitt_port;
+            snprintf(nc.wind_ecowitt_passkey, sizeof(nc.wind_ecowitt_passkey), "%s", in.wind_ecowitt_passkey);
+            snprintf(nc.wind_ecowitt_fallback, sizeof(nc.wind_ecowitt_fallback), "%s", in.wind_ecowitt_fallback);
+            nc.wind_ecowitt_fallback_min = in.wind_ecowitt_fallback_min;
+            snprintf(nc.wind_ecowitt_fwd_host, sizeof(nc.wind_ecowitt_fwd_host), "%s", in.wind_ecowitt_fwd_host);
+            nc.wind_ecowitt_fwd_port = in.wind_ecowitt_fwd_port;
+            snprintf(nc.wind_ecowitt_fwd_path, sizeof(nc.wind_ecowitt_fwd_path), "%s", in.wind_ecowitt_fwd_path);
+            nc.wind_ecowitt_correction = in.wind_ecowitt_correction;
+            snprintf(nc.wind_ecowitt_fwd_passkey, sizeof(nc.wind_ecowitt_fwd_passkey), "%s", in.wind_ecowitt_fwd_passkey);
+        }
+        if (g_cfg.perm_mgr_storm_cfg) {
+            nc.storm_threshold_bft = in.storm_threshold_bft;
+            nc.storm_sustain_min   = in.storm_sustain_min;
+            nc.storm_release_min   = in.storm_release_min;
+            nc.storm_interval_min  = in.storm_interval_min;
+            nc.storm_block_manual  = in.storm_block_manual;
+        }
+    }
+
     /* storm_enabled is managed by the server (STORM ON/OFF); preserve it */
     nc.storm_enabled = g_cfg.storm_enabled;
+    int prop_src_changed = strcmp(g_cfg.prop_server, nc.prop_server) != 0;
     g_cfg = nc;
+    g_prop_kick = 1;
+    if (prop_src_changed) {
+        /* New propagation source → invalidate the buffer so prop_thread
+         * fetches fresh maps from it right away */
+        pthread_mutex_lock(&g_prop_lock);
+        for (int i = 0; i < PROP_CACHE_MAX; i++)
+            { g_prop[i].fetched = 0; g_prop[i].last_try = 0; }
+        pthread_mutex_unlock(&g_prop_lock);
+    }
 
     if (cfg_write() != 0) {
         const char *e = "{\"error\":\"config write failed\"}";
@@ -1660,8 +2583,8 @@ static void api_post_config(int fd, const char *req)
 /* GET /api/devices — list /dev/serial/by-path */
 static void api_devices(int fd, const char *req)
 {
-    const char *tok = http_bearer(req);
-    if (g_cfg.web_password[0] && !token_valid(tok)) {
+    int role = token_role(http_bearer(req));
+    if (role < 1 || (role == 1 && !g_cfg.perm_mgr_rotors)) {
         dprintf(fd,"HTTP/1.1 401 Unauthorized\r\nContent-Length: 0\r\n\r\n"); return;
     }
     char buf[4096];
@@ -1675,13 +2598,911 @@ static void api_devices(int fd, const char *req)
 /* POST /api/restart — restart n1mm_rotor_server service */
 static void api_restart(int fd, const char *req)
 {
-    const char *tok = http_bearer(req);
-    if (g_cfg.web_password[0] && !token_valid(tok)) {
+    if (!power_access(req)) {
         dprintf(fd,"HTTP/1.1 401 Unauthorized\r\nContent-Length: 0\r\n\r\n"); return;
     }
     dprintf(fd,"HTTP/1.1 200 OK\r\nContent-Length: 8\r\n\r\n{\"ok\":1}");
     fflush(NULL);
     system("sudo systemctl restart n1mm_rotor_server 2>/dev/null &");
+}
+
+/* ─── VOACAP propagation overlay (data from an Open HamClock Backend) ────
+ * GET /api/prop?mhz=14.10 proxies the OHB area-coverage map so the browser
+ * never talks to the OHB server itself (no CORS there, and one shared cache
+ * per band instead of one fetch per client). The response body is the raw
+ * OHB payload: zlib(day BMP) + zlib(night BMP), RGB565 BITMAPV4, top-down,
+ * equirectangular PROP_W x PROP_H; the X-2Z-Lengths response header carries
+ * the two compressed lengths. Maps are refreshed every 15 minutes and when
+ * the UTC hour changes (VOACAP predictions are per hour). */
+
+/* Add a line to the server log file (n1mm_rotor_server writes to the same file,
+ * both in append mode); log_tail_thread passes it on to the open browsers. */
+static void web_log(const char *fmt, ...)
+{
+    char msg[512];
+    va_list ap;
+    va_start(ap, fmt);
+    vsnprintf(msg, sizeof(msg), fmt, ap);
+    va_end(ap);
+    time_t now = time(NULL);
+    struct tm t; localtime_r(&now, &t);
+    char ts[32]; strftime(ts, sizeof(ts), "%Y-%m-%d %H:%M:%S", &t);
+    printf("[%s] %s\n", ts, msg);
+    fflush(stdout);
+    if (!g_cfg.logfile[0]) return;
+    FILE *f = fopen(g_cfg.logfile, "a");
+    if (!f) return;
+    fprintf(f, "[%s] %s\n", ts, msg);
+    fclose(f);
+}
+
+/* VOACAP MODE parameter = required SNR in dB for the mode */
+static int prop_mode_snr(void)
+{
+    if (!strcasecmp(g_cfg.prop_mode, "SSB"))  return 38;
+    if (!strcasecmp(g_cfg.prop_mode, "FT8"))  return 13;
+    if (!strcasecmp(g_cfg.prop_mode, "FT4"))  return 17;
+    if (!strcasecmp(g_cfg.prop_mode, "WSPR")) return 3;
+    return 19; /* CW */
+}
+
+/* Case-insensitive header lookup inside the response header block */
+static const char *prop_find_hdr(const char *hdrs, const char *hdrs_end, const char *name)
+{
+    size_t nl = strlen(name);
+    for (const char *p = hdrs; p + nl < hdrs_end; p++) {
+        if ((p == hdrs || (p[-1] == '\n')) && strncasecmp(p, name, nl) == 0)
+            return p + nl;
+    }
+    return NULL;
+}
+
+/* Fetch one area map from the OHB server into *e. Returns 0 on success, else
+ * the reason in e->err (-3 = nothing listens there, so worth a quick retry). */
+static int prop_fetch(double mhz, PropEntry *e)
+{
+    #define PROP_FAIL(rc, ...) do { snprintf(e->err, sizeof(e->err), __VA_ARGS__); \
+                                    free(buf); return (rc); } while (0)
+    time_t now = time(NULL);
+    struct tm ut; gmtime_r(&now, &ut);
+    char host[160];
+    shq(g_cfg.prop_server[0] ? g_cfg.prop_server : "ohb.hamclock.app", host, sizeof(host));
+
+    char cmd[768];
+    snprintf(cmd, sizeof(cmd),
+        "curl -s --max-time 180 -D -"
+        " -A 'N1MMRotorServer/" VERSION " (+https://www.ham4life.com)'"
+        " 'http://%.150s/ham/HamClock/fetchVOACAPArea.pl"
+        "?YEAR=%d&MONTH=%d&UTC=%d&TXLAT=%.3f&TXLNG=%.3f&PATH=0&WATTS=%d"
+        "&MHZ=%.2f&TOA=3.0&MODE=%d&WIDTH=%d&HEIGHT=%d'",
+        host, ut.tm_year + 1900, ut.tm_mon + 1, ut.tm_hour,
+        g_cfg.wind_lat, g_cfg.wind_lon,
+        g_cfg.prop_watts > 0 ? g_cfg.prop_watts : 100,
+        mhz, prop_mode_snr(), PROP_W, PROP_H);
+
+    unsigned char *buf = NULL;
+    FILE *p = popen(cmd, "r");
+    if (!p) PROP_FAIL(-1, "cannot run curl");
+    size_t cap = 65536, n = 0;
+    buf = malloc(cap);
+    if (!buf) { pclose(p); PROP_FAIL(-1, "out of memory"); }
+    size_t rd;
+    while ((rd = fread(buf + n, 1, cap - n, p)) > 0) {
+        n += rd;
+        if (n == cap) {
+            if (cap >= 8u*1024*1024) break;          /* sanity cap */
+            unsigned char *t = realloc(buf, cap *= 2);
+            if (!t) { pclose(p); PROP_FAIL(-1, "out of memory"); }
+            buf = t;
+        }
+    }
+    int st = pclose(p);
+    int cx = (st != -1 && WIFEXITED(st)) ? WEXITSTATUS(st) : -1;   /* curl exit code */
+    if (cx == 7)   PROP_FAIL(-3, "no connection, the server is not running or still starting");
+    if (cx == 6)   PROP_FAIL(-1, "server name not found");
+    if (cx == 28)  PROP_FAIL(-1, "no answer within 180 s");
+    if (cx == 127) PROP_FAIL(-1, "curl is not installed");
+
+    /* Split headers / body */
+    unsigned char *body = NULL;
+    for (size_t i = 0; i + 3 < n; i++)
+        if (buf[i]=='\r' && buf[i+1]=='\n' && buf[i+2]=='\r' && buf[i+3]=='\n')
+            { body = buf + i + 4; break; }
+    if (!body) PROP_FAIL(-1, "no usable answer (curl code %d)", cx);
+    buf[(body - buf) - 2] = '\0';   /* NUL-terminate the header block */
+    if (!strstr((char *)buf, " 200")) {
+        int http = 0; sscanf((char *)buf, "HTTP/%*s %d", &http);
+        PROP_FAIL(-1, "the server answered HTTP %d", http);
+    }
+    /* OHB answers rate-limited requests with HTTP 200 + a watermark map
+     * ("RATE LIMITING IN EFFECT") instead of real data; the only reliable
+     * marker is its X-Generator header — never cache/show such a map */
+    if (prop_find_hdr((char *)buf, (char *)body, "X-Generator: OHB-voacap-ratelimit") ||
+        prop_find_hdr((char *)buf, (char *)body, "X-Rate-Limited"))
+        PROP_FAIL(-2, "the server is too busy (rate limit)");
+    /* A calculation that failed also gives HTTP 200, with a one-colour map */
+    if (n - (size_t)(body - buf) < PROP_MIN_LEN)
+        PROP_FAIL(-1, "empty map, the calculation on the server failed");
+
+    char lengths[64] = "";
+    const char *lh = prop_find_hdr((char *)buf, (char *)body, "X-2Z-lengths:");
+    if (lh) {
+        while (*lh == ' ') lh++;
+        size_t i = 0;
+        while (lh[i] && lh[i] != '\r' && lh[i] != '\n' && i < sizeof(lengths)-1)
+            { lengths[i] = lh[i]; i++; }
+        lengths[i] = '\0';
+    }
+
+    size_t blen = n - (size_t)(body - buf);
+    unsigned char *copy = malloc(blen);
+    if (!copy) PROP_FAIL(-1, "out of memory");
+    memcpy(copy, body, blen);
+    free(buf);
+
+    free(e->data);
+    e->data     = copy;
+    e->len      = blen;
+    e->mhz      = mhz;
+    e->fetched  = now;
+    e->utc_hour = ut.tm_hour;
+    snprintf(e->lengths, sizeof(e->lengths), "%s", lengths);
+    return 0;
+    #undef PROP_FAIL
+}
+
+/* Known overlay bands (must match BAND_MHZ in app.js) */
+static double prop_band_mhz(const char *b)
+{
+    static const struct { const char *name; double mhz; } T[] = {
+        {"160m",1.85},{"80m",3.65},{"60m",5.36},{"40m",7.10},{"30m",10.12},
+        {"20m",14.10},{"17m",18.10},{"15m",21.10},{"12m",24.95},{"10m",28.40},
+        {"6m",50.10}};
+    for (size_t i = 0; i < sizeof(T)/sizeof(T[0]); i++)
+        if (!strcasecmp(b, T[i].name)) return T[i].mhz;
+    return 0;
+}
+
+/* ── On-disk persistence of the prefetch buffer ──
+ * Maps survive a web-service restart / reboot, so nothing is re-fetched
+ * from the OHB server unless it is actually stale (different UTC hour). */
+static void prop_cache_path(char *out, size_t outsz, double mhz)
+{
+    char name[32];
+    snprintf(name, sizeof(name), "prop_%04.0f.map", mhz * 100);
+    snprintf(out, outsz, "%s", g_config_path);
+    char *s = strrchr(out, '/');
+    if (s) snprintf(s + 1, outsz - (size_t)(s + 1 - out), "%s", name);
+    else   snprintf(out, outsz, "%s", name);
+}
+
+/* Must be called with g_prop_lock held */
+static void prop_save_entry_locked(const PropEntry *e)
+{
+    if (!e->data) return;
+    char p[560]; prop_cache_path(p, sizeof(p), e->mhz);
+    FILE *f = fopen(p, "wb");
+    if (!f) return;
+    fprintf(f, "%.2f %lld %d %s\n", e->mhz, (long long)e->fetched, e->utc_hour,
+            e->lengths[0] ? e->lengths : "-");
+    fwrite(e->data, 1, e->len, f);
+    fclose(f);
+}
+
+static void prop_cache_load(void)
+{
+    char dir[560];
+    snprintf(dir, sizeof(dir), "%s", g_config_path);
+    char *s = strrchr(dir, '/');
+    if (s) *s = '\0'; else snprintf(dir, sizeof(dir), ".");
+    DIR *d = opendir(dir);
+    if (!d) return;
+    struct dirent *de;
+    int n = 0;
+    while ((de = readdir(d)) != NULL && n < PROP_CACHE_MAX) {
+        if (strncmp(de->d_name, "prop_", 5) != 0 || !strstr(de->d_name, ".map"))
+            continue;
+        char p[820]; snprintf(p, sizeof(p), "%s/%s", dir, de->d_name);
+        FILE *f = fopen(p, "rb");
+        if (!f) continue;
+        char hdr[160];
+        double mhz = 0; long long ft = 0; int uh = -1; char lens[64] = "";
+        if (!fgets(hdr, sizeof(hdr), f) ||
+            sscanf(hdr, "%lf %lld %d %63s", &mhz, &ft, &uh, lens) < 3 ||
+            mhz <= 0) { fclose(f); continue; }
+        long hlen = ftell(f);
+        fseek(f, 0, SEEK_END);
+        long total = ftell(f);
+        fseek(f, hlen, SEEK_SET);
+        if (total <= hlen) { fclose(f); continue; }
+        size_t blen = (size_t)(total - hlen);
+        if (blen < 100 || blen > 8u*1024*1024) { fclose(f); continue; }
+        unsigned char *buf = malloc(blen);
+        if (!buf || fread(buf, 1, blen, f) != blen) { free(buf); fclose(f); continue; }
+        fclose(f);
+        PropEntry *e = &g_prop[n++];
+        e->mhz      = mhz;
+        e->fetched  = (time_t)ft;
+        e->utc_hour = uh;
+        e->last_try = 0;
+        e->data     = buf;
+        e->len      = blen;
+        snprintf(e->lengths, sizeof(e->lengths), "%s",
+                 strcmp(lens, "-") ? lens : "");
+        /* A stale map is still loaded: it is shown immediately while
+         * prop_thread quietly fetches the current hour. */
+    }
+    closedir(d);
+}
+
+/* Fetch one band and store it in the buffer (respects the per-entry
+ * retry back-off; spacing between bands is handled by prop_thread). */
+static void prop_refresh(double mhz, const char *band)
+{
+    time_t now = time(NULL);
+    pthread_mutex_lock(&g_prop_lock);
+    int slot = -1, empty = -1, oldest = 0;
+    for (int i = 0; i < PROP_CACHE_MAX; i++) {
+        if (g_prop[i].mhz > 0 && fabs(g_prop[i].mhz - mhz) < 0.01) { slot = i; break; }
+        if (g_prop[i].mhz <= 0 && empty < 0) empty = i;
+        if (g_prop[i].fetched < g_prop[oldest].fetched) oldest = i;
+    }
+    if (slot < 0) {
+        slot = empty >= 0 ? empty : oldest;
+        free(g_prop[slot].data);
+        memset(&g_prop[slot], 0, sizeof(g_prop[slot]));
+        g_prop[slot].mhz = mhz;
+    }
+    if ((now - g_prop[slot].last_try) < PROP_RETRY_SECS) {
+        pthread_mutex_unlock(&g_prop_lock); return;
+    }
+    g_prop[slot].last_try   = now;
+    g_prop[slot].busy_since = now;
+    char olderr[80]; snprintf(olderr, sizeof(olderr), "%s", g_prop[slot].err);
+    pthread_mutex_unlock(&g_prop_lock);
+    char server[128];
+    snprintf(server, sizeof(server), "%s",
+             g_cfg.prop_server[0] ? g_cfg.prop_server : "ohb.hamclock.app");
+    if (!olderr[0]) web_log("VOACAP: calculating %s map on %s", band, server);
+
+    PropEntry fresh; memset(&fresh, 0, sizeof(fresh));
+    int rc   = prop_fetch(mhz, &fresh);
+    int took = (int)(time(NULL) - now);
+    int wait = rc == -3 ? PROP_RETRY_CONN : PROP_RETRY_SECS;
+    if (rc == 0)
+        web_log("VOACAP: %s map ready after %d s", band, took);
+    else if (strcmp(olderr, fresh.err))      /* the same error again: no new line */
+        web_log("VOACAP: %s map failed on %s: %s. Trying again every %d s",
+                band, server, fresh.err, wait);
+
+    pthread_mutex_lock(&g_prop_lock);
+    /* Re-locate by mhz (the slot is pinned by its mhz while we fetched) */
+    for (int i = 0; i < PROP_CACHE_MAX; i++) {
+        if (g_prop[i].mhz > 0 && fabs(g_prop[i].mhz - mhz) < 0.01) {
+            g_prop[i].busy_since = 0;
+            snprintf(g_prop[i].err, sizeof(g_prop[i].err), "%s", fresh.err);
+            /* last_try 0 = the source was changed meanwhile: go again at once */
+            if (rc != 0 && g_prop[i].last_try)
+                g_prop[i].last_try = time(NULL) - PROP_RETRY_SECS + wait;
+            if (rc == 0 && fresh.data) {
+                g_prop[i].took     = took;
+                free(g_prop[i].data);
+                g_prop[i].data     = fresh.data;
+                g_prop[i].len      = fresh.len;
+                g_prop[i].fetched  = fresh.fetched;
+                g_prop[i].utc_hour = fresh.utc_hour;
+                snprintf(g_prop[i].lengths, sizeof(g_prop[i].lengths), "%s", fresh.lengths);
+                fresh.data = NULL;
+                prop_save_entry_locked(&g_prop[i]);
+            }
+            break;
+        }
+    }
+    pthread_mutex_unlock(&g_prop_lock);
+    free(fresh.data);   /* failed/rate-limited (or slot vanished): keep old map */
+}
+
+static int prop_local_up(void);
+
+/* The bands the rotors ask for, without duplicates. Returns how many. */
+typedef struct { double mhz; char name[8]; } PropBand;
+static int prop_wanted(PropBand *want)
+{
+    int nw = 0;
+    for (int i = 0; i < g_cfg.num_rotors; i++) {
+        char tmp[64], *sv = NULL;
+        snprintf(tmp, sizeof(tmp), "%s", g_cfg.rotors[i].prop_band);
+        for (char *tok = strtok_r(tmp, ",", &sv); tok && nw < PROP_CACHE_MAX;
+             tok = strtok_r(NULL, ",", &sv)) {
+            while (*tok == ' ') tok++;
+            double mhz = prop_band_mhz(tok);
+            int dup = mhz <= 0;
+            for (int j = 0; j < nw; j++) if (fabs(want[j].mhz - mhz) < 0.01) dup = 1;
+            if (dup) continue;
+            want[nw].mhz = mhz;
+            snprintf(want[nw++].name, sizeof(want[0].name), "%.7s", tok);
+        }
+    }
+    return nw;
+}
+
+/* A map of the current UTC hour? Must be called with g_prop_lock held */
+static int prop_is_fresh(const PropEntry *e, time_t now)
+{
+    struct tm ut; gmtime_r(&now, &ut);
+    return e->data && e->fetched && (now - e->fetched) < PROP_TTL_SECS &&
+           e->utc_hour == ut.tm_hour;
+}
+
+/* Background prefetch: keeps one fresh map per configured rotor band in the
+ * buffer, so page loads are ALWAYS served from memory and never trigger an
+ * upstream request themselves. Runs twice per minute; refreshes a band when
+ * the UTC hour changed, with PROP_SPACING_SECS between upstream calls. */
+static void *prop_thread(void *arg)
+{
+    (void)arg;
+    sleep(5);   /* let the network / config settle after start-up */
+    int was_up = -2, was_on = -1;
+    while (g_running) {
+        g_prop_kick = 0;
+        /* Log the state of the local server and the overlay when it changes,
+         * also while the overlay is off */
+        int up = prop_local_up(), on = g_cfg.prop_enabled ? 1 : 0;
+        if (up != was_up && up >= 0)
+            web_log("VOACAP: server %s %s", g_cfg.prop_server, up ? "is running" : "is not running");
+        if (on != was_on)
+            web_log("VOACAP: overlay is %s", on ? "on" : "off, no maps are calculated");
+        was_up = up; was_on = on;
+        if (g_cfg.prop_enabled) {
+            PropBand want[PROP_CACHE_MAX];
+            int nw = prop_wanted(want);
+            for (int i = 0; i < nw && g_running; i++) {
+                time_t now = time(NULL);
+                int skip = 0;
+                pthread_mutex_lock(&g_prop_lock);
+                for (int j = 0; j < PROP_CACHE_MAX; j++)
+                    if (g_prop[j].mhz > 0 && fabs(g_prop[j].mhz - want[i].mhz) < 0.01 &&
+                        (prop_is_fresh(&g_prop[j], now) ||
+                         (now - g_prop[j].last_try) < PROP_RETRY_SECS)) skip = 1;
+                pthread_mutex_unlock(&g_prop_lock);
+                if (skip) continue;
+                prop_refresh(want[i].mhz, want[i].name);
+                for (int s = 0; s < PROP_SPACING_SECS && g_running; s++) sleep(1);
+            }
+        }
+        for (int s = 0; s < 30 && g_running && !g_prop_kick; s++) sleep(1);
+    }
+    return NULL;
+}
+
+/* Is the VOACAP server on this machine up? 1 = yes, 0 = no, -1 = not local */
+static int prop_local_up(void)
+{
+    char host[128]; int port = 80;
+    snprintf(host, sizeof(host), "%s", g_cfg.prop_server);
+    char *c = strchr(host, ':');
+    if (c) { *c = '\0'; port = atoi(c + 1); }
+    if (!strcasecmp(host, "localhost")) snprintf(host, sizeof(host), "127.0.0.1");
+    if (strncmp(host, "127.", 4)) return -1;
+    struct sockaddr_in a; memset(&a, 0, sizeof(a));
+    a.sin_family = AF_INET;
+    a.sin_port   = htons((uint16_t)port);
+    if (inet_pton(AF_INET, host, &a.sin_addr) != 1) return -1;
+    int s = socket(AF_INET, SOCK_STREAM, 0);
+    if (s < 0) return -1;
+    int up = connect(s, (struct sockaddr *)&a, sizeof(a)) == 0;
+    close(s);
+    return up;
+}
+
+/* GET /api/prop/status — what the propagation server is doing, per band */
+static void api_prop_status(int fd)
+{
+    char buf[4096]; size_t n = 0;
+    #define ADD(...) do { if (n < sizeof(buf)) \
+        n += (size_t)snprintf(buf + n, sizeof(buf) - n, __VA_ARGS__); } while (0)
+    time_t now = time(NULL);
+    int up = prop_local_up();
+    ADD("{\"enabled\":%d,\"local\":%d,\"up\":%d,\"bands\":[",
+        g_cfg.prop_enabled ? 1 : 0, up >= 0, up);
+    PropBand want[PROP_CACHE_MAX];
+    int nw = g_cfg.prop_enabled ? prop_wanted(want) : 0;
+    pthread_mutex_lock(&g_prop_lock);
+    for (int i = 0; i < nw; i++) {
+        const PropEntry *e = NULL;
+        for (int j = 0; j < PROP_CACHE_MAX; j++)
+            if (g_prop[j].mhz > 0 && fabs(g_prop[j].mhz - want[i].mhz) < 0.01) e = &g_prop[j];
+        const char *state = "queued"; long secs = 0;
+        if (e && e->busy_since)              { state = "busy";  secs = (long)(now - e->busy_since); }
+        else if (e && prop_is_fresh(e, now)) { state = "ready"; }
+        else if (e && e->err[0])             { state = "error";
+                                               secs = (long)(e->last_try + PROP_RETRY_SECS - now);
+                                               if (secs < 0) secs = 0; }
+        char err[170]; json_escape(e ? e->err : "", err, sizeof(err));
+        ADD("%s{\"band\":\"%s\",\"state\":\"%s\",\"secs\":%ld,\"map\":%d,"
+            "\"fetched\":%lld,\"hour\":%d,\"took\":%d,\"error\":\"%s\"}",
+            i ? "," : "", want[i].name, state, secs, e && e->data ? 1 : 0,
+            (long long)(e && e->data ? e->fetched : 0), e ? e->utc_hour : 0,
+            e ? e->took : 0, err);
+    }
+    pthread_mutex_unlock(&g_prop_lock);
+    ADD("]}");
+    #undef ADD
+    dprintf(fd, "HTTP/1.1 200 OK\r\nContent-Type: application/json\r\n"
+                "Cache-Control: no-store\r\nContent-Length: %zu\r\n\r\n%s", strlen(buf), buf);
+}
+
+/* ─── Self-update ────────────────────────────────────────────────────────
+ * The public repository PA5DJ/rotorserver holds the released source. This
+ * program only looks which version is there and leaves a request file;
+ * systemd (n1mm_rotor_update.path, root) then runs selfupdate.sh, which
+ * reports its progress in UPDATE_PROGRESS as "<percent> <step>" or
+ * "failed <reason>". */
+#define UPDATE_URL       "https://raw.githubusercontent.com/PA5DJ/rotorserver/main"
+#define UPDATE_REQUEST   "/etc/n1mm_rotor_server/update.request"
+#define UPDATE_PROGRESS  "/run/n1mm_rotor_update"
+#define UPDATE_UNIT      "/etc/systemd/system/n1mm_rotor_update.path"
+#define UPDATE_EVERY     (6 * 3600)
+#define UPDATE_RETRY     1800
+static pthread_mutex_t g_upd_lock = PTHREAD_MUTEX_INITIALIZER;
+static char            g_upd_newest[16];   /* "" = not known yet */
+static time_t          g_upd_checked;      /* last successful check */
+
+/* a > b for version numbers like 2.17.0 */
+static int version_newer(const char *a, const char *b)
+{
+    int x[3] = {0,0,0}, y[3] = {0,0,0};
+    sscanf(a, "%d.%d.%d", &x[0], &x[1], &x[2]);
+    sscanf(b, "%d.%d.%d", &y[0], &y[1], &y[2]);
+    for (int i = 0; i < 3; i++) if (x[i] != y[i]) return x[i] > y[i];
+    return 0;
+}
+
+/* Look up the released version. Returns 0 on success. */
+static int update_check(void)
+{
+    const char *env = getenv("ROTOR_UPDATE_URL");   /* for tests */
+    char url[256], cmd[400];
+    shq(env && env[0] ? env : UPDATE_URL, url, sizeof(url));
+    snprintf(cmd, sizeof(cmd), "curl -fsSL --max-time 20 -r 0-16383 '%s/n1mm_rotor_web.c' 2>/dev/null", url);
+    FILE *p = popen(cmd, "r");
+    if (!p) return -1;
+    char line[512], v[16] = "";
+    while (fgets(line, sizeof(line), p))
+        if (!v[0]) sscanf(line, "#define VERSION \"%15[0-9.]\"", v);
+    pclose(p);
+    if (!v[0]) return -1;
+    pthread_mutex_lock(&g_upd_lock);
+    int news = strcmp(g_upd_newest, v) != 0 && version_newer(v, VERSION);
+    snprintf(g_upd_newest, sizeof(g_upd_newest), "%s", v);
+    g_upd_checked = time(NULL);
+    pthread_mutex_unlock(&g_upd_lock);
+    if (news) web_log("Update: version %s is available (installed: %s)", v, VERSION);
+    return 0;
+}
+
+static void *update_thread(void *arg)
+{
+    (void)arg;
+    int wait = 20;                       /* let the network settle after start-up */
+    while (g_running) {
+        for (int s = 0; s < wait && g_running; s++) sleep(1);
+        if (g_running) wait = update_check() == 0 ? UPDATE_EVERY : UPDATE_RETRY;
+    }
+    return NULL;
+}
+
+/* GET /api/update[?check=1] — versions and the progress of a running update.
+ * Public: the page follows the progress while this program restarts.
+ * check=1 (admin) asks GitHub now. */
+static void api_update_get(int fd, const char *req, const char *query)
+{
+    int checked_ok = 1;
+    if (strstr(query, "check=1") && token_role(http_bearer(req)) >= 2)
+        checked_ok = update_check() == 0;
+
+    int percent = 0, failed = 0; char step[160] = "";
+    struct stat sb;
+    if (stat(UPDATE_REQUEST, &sb) == 0) {
+        percent = 1; snprintf(step, sizeof(step), "Starting");
+        if (time(NULL) - sb.st_mtime > 30) {
+            failed = 1; snprintf(step, sizeof(step), "The updater did not start");
+        }
+    } else {
+        FILE *f = fopen(UPDATE_PROGRESS, "r");
+        char line[200] = "";
+        if (f) { if (!fgets(line, sizeof(line), f)) line[0] = '\0'; fclose(f); }
+        line[strcspn(line, "\r\n")] = '\0';
+        char *sp = strchr(line, ' ');
+        if (sp) snprintf(step, sizeof(step), "%.150s", sp + 1);
+        if (!strncmp(line, "failed", 6)) failed = 1;
+        else percent = atoi(line);
+    }
+    char newest[16]; long long when;
+    pthread_mutex_lock(&g_upd_lock);
+    snprintf(newest, sizeof(newest), "%s", g_upd_newest);
+    when = (long long)g_upd_checked;
+    pthread_mutex_unlock(&g_upd_lock);
+    char esc[320]; json_escape(step, esc, sizeof(esc));
+    char buf[700];
+    int len = snprintf(buf, sizeof(buf),
+        "{\"version\":\"%s\",\"newest\":\"%s\",\"available\":%s,\"possible\":%s,"
+        "\"checked\":%lld,\"check_ok\":%s,\"percent\":%d,\"step\":\"%s\",\"failed\":%s}",
+        VERSION, newest, newest[0] && version_newer(newest, VERSION) ? "true" : "false",
+        access(UPDATE_UNIT, F_OK) == 0 ? "true" : "false", when,
+        checked_ok ? "true" : "false", percent, esc, failed ? "true" : "false");
+    dprintf(fd, "HTTP/1.1 200 OK\r\nContent-Type: application/json\r\n"
+                "Cache-Control: no-store\r\nContent-Length: %d\r\n\r\n%s", len, buf);
+}
+
+/* POST /api/update — install the newest version (admin) */
+static void api_update_start(int fd, const char *req)
+{
+    if (token_role(http_bearer(req)) < 2) {
+        dprintf(fd,"HTTP/1.1 401 Unauthorized\r\nContent-Length: 0\r\n\r\n"); return;
+    }
+    const char *err = NULL;
+    pthread_mutex_lock(&g_state_lock);
+    for (int i = 0; i < g_num_rotors; i++)
+        if (g_rotors[i].moving) err = "A rotor is turning. Wait until it has stopped.";
+    pthread_mutex_unlock(&g_state_lock);
+    if (!err && access(UPDATE_UNIT, F_OK) != 0)
+        err = "The updater is not installed. Run update.sh once by hand.";
+    if (!err) {
+        FILE *f = fopen(UPDATE_REQUEST, "w");
+        if (f) fclose(f); else err = "Cannot write the update request.";
+    }
+    if (err) {
+        dprintf(fd,"HTTP/1.1 409 Conflict\r\nContent-Type: text/plain\r\n"
+                   "Content-Length: %zu\r\n\r\n%s", strlen(err), err);
+        return;
+    }
+    web_log("Update: started from the web interface");
+    dprintf(fd,"HTTP/1.1 200 OK\r\nContent-Type: application/json\r\n"
+               "Content-Length: 8\r\n\r\n{\"ok\":1}");
+}
+
+/* ─── Reset to defaults ──────────────────────────────────────────────────
+ * Like the update: a request file, systemd (n1mm_rotor_reset.path, root) runs
+ * factory-reset.sh. Admin only, and the body must hold {"confirm":"RESET"}. */
+#define RESET_REQUEST    "/etc/n1mm_rotor_server/reset.request"
+#define RESET_UNIT       "/etc/systemd/system/n1mm_rotor_reset.path"
+#define SETUP_WIZARD     "/usr/local/lib/rotor-setup/rotor_setup.py"   /* SD card image */
+static void api_reset(int fd, const char *req)
+{
+    if (token_role(http_bearer(req)) < 2) {
+        dprintf(fd,"HTTP/1.1 401 Unauthorized\r\nContent-Length: 0\r\n\r\n"); return;
+    }
+    char confirm[16] = "";
+    const char *body = http_body(req), *err = NULL;
+    if (body) json_field_s(body, "confirm", confirm, sizeof(confirm));
+    pthread_mutex_lock(&g_state_lock);
+    for (int i = 0; i < g_num_rotors; i++)
+        if (g_rotors[i].moving) err = "A rotor is turning. Wait until it has stopped.";
+    pthread_mutex_unlock(&g_state_lock);
+    if (strcmp(confirm, "RESET"))
+        err = "The reset was not confirmed.";
+    else if (!err && access(RESET_UNIT, F_OK) != 0)
+        err = "The reset is not installed on this machine. Run update.sh once by hand.";
+    if (!err) {
+        FILE *f = fopen(RESET_REQUEST, "w");
+        if (f) fclose(f); else err = "Cannot write the reset request.";
+    }
+    if (err) {
+        dprintf(fd,"HTTP/1.1 409 Conflict\r\nContent-Type: text/plain\r\n"
+                   "Content-Length: %zu\r\n\r\n%s", strlen(err), err);
+        return;
+    }
+    char buf[40];
+    int len = snprintf(buf, sizeof(buf), "{\"ok\":1,\"wizard\":%d}", access(SETUP_WIZARD, F_OK) == 0);
+    dprintf(fd,"HTTP/1.1 200 OK\r\nContent-Type: application/json\r\n"
+               "Content-Length: %d\r\n\r\n%s", len, buf);
+}
+
+/* GET /api/prop?mhz=14.10 — served strictly from the prefetch buffer */
+static void api_prop(int fd, const char *query)
+{
+    if (!g_cfg.prop_enabled) {
+        dprintf(fd,"HTTP/1.1 404 Not Found\r\nContent-Length: 0\r\n\r\n"); return;
+    }
+    double mhz = 0;
+    const char *m = query ? strstr(query, "mhz=") : NULL;
+    if (m) mhz = atof(m + 4);
+    if (mhz < 1.0 || mhz > 60.0) {
+        dprintf(fd,"HTTP/1.1 400 Bad Request\r\nContent-Length: 0\r\n\r\n"); return;
+    }
+
+    unsigned char *data = NULL; size_t len = 0; char lengths[64] = "";
+    pthread_mutex_lock(&g_prop_lock);
+    for (int i = 0; i < PROP_CACHE_MAX; i++) {
+        PropEntry *e = &g_prop[i];
+        if (e->mhz > 0 && fabs(e->mhz - mhz) < 0.01 && e->data) {
+            data = malloc(e->len);
+            if (data) { memcpy(data, e->data, e->len); len = e->len; }
+            snprintf(lengths, sizeof(lengths), "%s", e->lengths);
+            break;
+        }
+    }
+    pthread_mutex_unlock(&g_prop_lock);
+
+    if (!data) {
+        /* Not prefetched yet (just booted, or band just configured) —
+         * the client retries in a minute; prop_thread fills the buffer. */
+        dprintf(fd,"HTTP/1.1 503 Service Unavailable\r\nContent-Length: 0\r\n"
+                   "Access-Control-Allow-Origin: *\r\n\r\n");
+        return;
+    }
+
+    dprintf(fd,
+        "HTTP/1.1 200 OK\r\nContent-Type: application/octet-stream\r\n"
+        "Content-Length: %zu\r\nAccess-Control-Allow-Origin: *\r\n"
+        "Cache-Control: max-age=300\r\n"
+        "X-2Z-Lengths: %s\r\nX-Prop-Size: %dx%d\r\n\r\n",
+        len, lengths, PROP_W, PROP_H);
+    send(fd, data, len, MSG_NOSIGNAL);
+    free(data);
+}
+
+/* ─── Ready-made overlay disc for the clients ────────────────────────────
+ * GET /api/prop/disc?rotor=<name>[&band=20m][&size=N]
+ * The same pipeline as app.js (propStyleGrid + propBoxBlur + propBuildDisc),
+ * done here so a client (Windows) only has to draw a picture: inflate the
+ * prefetched day map, clean it up, blur the coverage, re-project it to an
+ * azimuthal-equidistant disc around the station (wind_lat/wind_lon, north
+ * up, rim = antipode) and send it as a 32-bit top-down BMP with straight
+ * (non-premultiplied) alpha, BGRA. X-Prop-Band names the band shown,
+ * X-Prop-Bands lists all bands of the rotor (multi-band antenna: the client
+ * cycles through them with ?band=).
+ * 404 = no overlay for this rotor or overlay disabled, 503 = not prefetched. */
+#define DISC_BLUR 4    /* coverage blur radius in map px (PROP_BLUR in app.js) */
+
+static void url_decode(const char *in, size_t inlen, char *out, size_t outsz)
+{
+    size_t o = 0;
+    for (size_t i = 0; i < inlen && o + 1 < outsz; i++) {
+        if (in[i] == '%' && i + 2 < inlen && isxdigit((unsigned char)in[i+1]) &&
+            isxdigit((unsigned char)in[i+2])) {
+            char h[3] = { in[i+1], in[i+2], 0 };
+            out[o++] = (char)strtol(h, NULL, 16); i += 2;
+        } else out[o++] = in[i] == '+' ? ' ' : in[i];
+    }
+    out[o] = '\0';
+}
+
+/* Value of query parameter `key` (URL-decoded) — 0 if absent */
+static int query_param(const char *q, const char *key, char *out, size_t outsz)
+{
+    size_t kl = strlen(key);
+    for (const char *p = q; p && *p; ) {
+        if (!strncmp(p, key, kl) && p[kl] == '=') {
+            const char *v = p + kl + 1, *e = strchr(v, '&');
+            url_decode(v, e ? (size_t)(e - v) : strlen(v), out, outsz);
+            return 1;
+        }
+        p = strchr(p, '&'); if (p) p++;
+    }
+    return 0;
+}
+
+/* Separable box blur on premultiplied RGBA floats; x wraps, y clamps */
+static void disc_box_blur(float *buf, float *tmp, int w, int h, int rad)
+{
+    const float win = (float)(2 * rad + 1);
+    for (int y = 0; y < h; y++) {
+        const int row = y * w;
+        for (int k = 0; k < 4; k++) {
+            float sum = 0;
+            for (int i = -rad; i <= rad; i++) sum += buf[(row + ((i % w) + w) % w) * 4 + k];
+            for (int x = 0; x < w; x++) {
+                tmp[(row + x) * 4 + k] = sum / win;
+                sum += buf[(row + (x + rad + 1) % w) * 4 + k]
+                     - buf[(row + ((x - rad) % w + w) % w) * 4 + k];
+            }
+        }
+    }
+    for (int x = 0; x < w; x++) {
+        for (int k = 0; k < 4; k++) {
+            float sum = 0;
+            for (int i = -rad; i <= rad; i++) {
+                int yy = i < 0 ? 0 : (i > h - 1 ? h - 1 : i);
+                sum += tmp[(yy * w + x) * 4 + k];
+            }
+            for (int y = 0; y < h; y++) {
+                buf[(y * w + x) * 4 + k] = sum / win;
+                int ya = y + rad + 1 > h - 1 ? h - 1 : y + rad + 1;
+                int yr = y - rad < 0 ? 0 : y - rad;
+                sum += tmp[(ya * w + x) * 4 + k] - tmp[(yr * w + x) * 4 + k];
+            }
+        }
+    }
+}
+
+/* RGB565 BMP -> styled RGBA (straight alpha). Returns malloc'd w*h*4 or NULL.
+ * withmap=0 (?map=0): coverage only, no coastlines — for clients that draw
+ * their own azimuthal world map under the disc (Windows client v1.7+). */
+static unsigned char *disc_style_map(const unsigned char *b, size_t blen, int *pw, int *ph,
+                                     int withmap)
+{
+    if (blen < 122 || b[0] != 'B' || b[1] != 'M') return NULL;
+    uint32_t off = b[10] | b[11] << 8 | b[12] << 16 | (uint32_t)b[13] << 24;
+    int32_t  w   = (int32_t)(b[18] | b[19] << 8 | b[20] << 16 | (uint32_t)b[21] << 24);
+    int32_t  h   = (int32_t)(b[22] | b[23] << 8 | b[24] << 16 | (uint32_t)b[25] << 24);
+    int topdown = h < 0; if (topdown) h = -h;
+    if (w <= 0 || h <= 0 || w > 2048 || h > 1024) return NULL;
+    size_t rowb = ((size_t)w * 2 + 3) & ~(size_t)3;
+    if (off + rowb * (size_t)h > blen) return NULL;
+
+    const int n = w * h;
+    unsigned char *out   = malloc((size_t)n * 4);
+    unsigned char *coast = calloc((size_t)n, 1);
+    float *cov = calloc((size_t)n * 4, sizeof(float));   /* premultiplied */
+    float *tmp = malloc((size_t)n * 4 * sizeof(float));
+    if (!out || !coast || !cov || !tmp) { free(out); free(coast); free(cov); free(tmp); return NULL; }
+
+    for (int y = 0; y < h; y++) {
+        const unsigned char *src = b + off + (size_t)(topdown ? y : h - 1 - y) * rowb;
+        for (int x = 0; x < w; x++) {
+            unsigned v = src[x*2] | src[x*2+1] << 8;
+            float r = ((v >> 11) & 0x1F) * 255.0f / 31, g = ((v >> 5) & 0x3F) * 255.0f / 63,
+                  bl = (v & 0x1F) * 255.0f / 31;
+            float mx = fmaxf(r, fmaxf(g, bl)), mn = fminf(r, fminf(g, bl));
+            int p = y * w + x;
+            if (mx < 60) { coast[p] = 1; continue; }        /* coastline / border */
+            if (mx - mn < 30) continue;                     /* grey = no propagation */
+            float avg = (r + g + bl) / 3, a = fminf(255, (mx - mn - 30) * 8 + 110) / 255;
+            float c[3] = { r, g, bl };
+            for (int k = 0; k < 3; k++)                     /* saturation boost */
+                cov[p*4+k] = fmaxf(0, fminf(255, avg + (c[k] - avg) * 1.8f)) * a;
+            cov[p*4+3] = a;
+        }
+    }
+    /* Coastline pixels: fill coverage from neighbours (no gaps in the blur) */
+    for (int p = 0; p < n; p++) {
+        if (!coast[p]) continue;
+        int x = p % w, y = p / w, c = 0; float acc[4] = {0,0,0,0};
+        int nb[4] = { y*w + (x+1)%w, y*w + (x+w-1)%w,
+                      (y > 0 ? y-1 : 0)*w + x, (y < h-1 ? y+1 : h-1)*w + x };
+        for (int j = 0; j < 4; j++)
+            if (!coast[nb[j]]) { for (int k = 0; k < 4; k++) acc[k] += cov[nb[j]*4+k]; c++; }
+        if (c) for (int k = 0; k < 4; k++) cov[p*4+k] = acc[k] / c;
+    }
+    disc_box_blur(cov, tmp, w, h, DISC_BLUR);
+    disc_box_blur(cov, tmp, w, h, DISC_BLUR);
+    for (int p = 0; p < n; p++) {
+        float a = cov[p*4+3];
+        if (a < 0.02f) { memset(out + p*4, 0, 4); continue; }
+        for (int k = 0; k < 3; k++) out[p*4+k] = (unsigned char)fminf(255, cov[p*4+k] / a);
+        out[p*4+3] = (unsigned char)(a * 255);
+    }
+    /* Sharp coastlines on top, thickened 1 px into (nearly) empty neighbours */
+    if (withmap) {
+        static const unsigned char CO[3] = { 96, 108, 126 };
+        for (int p = 0; p < n; p++) {
+            if (!coast[p]) continue;
+            memcpy(out + p*4, CO, 3); out[p*4+3] = 235;
+            int x = p % w, y = p / w;
+            int nb[4] = { y*w + (x+1)%w, y*w + (x+w-1)%w,
+                          (y > 0 ? y-1 : 0)*w + x, (y < h-1 ? y+1 : h-1)*w + x };
+            for (int j = 0; j < 4; j++)
+                if (!coast[nb[j]] && out[nb[j]*4+3] < 40) { memcpy(out + nb[j]*4, CO, 3); out[nb[j]*4+3] = 150; }
+        }
+    }
+    free(coast); free(cov); free(tmp);
+    *pw = w; *ph = h;
+    return out;
+}
+
+/* Styled equirectangular map -> azimuthal-equidistant disc, BGRA, bilinear */
+static void disc_project(const unsigned char *src, int gw, int gh, unsigned char *dst,
+                         int size, double lat0, double lon0)
+{
+    const double R = size / 2.0, p1 = lat0 * M_PI / 180, l1 = lon0 * M_PI / 180;
+    const double sinp1 = sin(p1), cosp1 = cos(p1);
+    for (int y = 0; y < size; y++) {
+        for (int x = 0; x < size; x++) {
+            unsigned char *d = dst + ((size_t)y * size + x) * 4;
+            double dx = x - R + 0.5, dy = y - R + 0.5, rho = hypot(dx, dy) / R;
+            if (rho > 1) { memset(d, 0, 4); continue; }
+            double az = atan2(dx, -dy), c = rho * M_PI, sinc = sin(c), cosc = cos(c);
+            double p2 = asin(sinp1 * cosc + cosp1 * sinc * cos(az));
+            double l2 = l1 + atan2(sin(az) * sinc * cosp1, cosc - sinp1 * sin(p2));
+            double fx = fmod(l2 * 180 / M_PI + 540, 360) / 360 * gw - 0.5;
+            double fy = (90 - p2 * 180 / M_PI) / 180 * gh - 0.5;
+            int x0 = (int)floor(fx), y0 = (int)floor(fy);
+            double wx = fx - x0, wy = fy - y0;
+            x0 = ((x0 % gw) + gw) % gw;
+            int x1 = (x0 + 1) % gw;
+            if (y0 < 0) y0 = 0; else if (y0 > gh - 1) y0 = gh - 1;
+            int y1 = y0 + 1 > gh - 1 ? gh - 1 : y0 + 1;
+            const unsigned char *s00 = src + ((size_t)y0*gw + x0)*4, *s10 = src + ((size_t)y0*gw + x1)*4,
+                                *s01 = src + ((size_t)y1*gw + x0)*4, *s11 = src + ((size_t)y1*gw + x1)*4;
+            double w00 = (1-wx)*(1-wy), w10 = wx*(1-wy), w01 = (1-wx)*wy, w11 = wx*wy;
+            double v[4];
+            for (int k = 0; k < 4; k++) v[k] = s00[k]*w00 + s10[k]*w10 + s01[k]*w01 + s11[k]*w11;
+            d[0] = (unsigned char)(v[2] + 0.5); d[1] = (unsigned char)(v[1] + 0.5);   /* RGBA -> BGRA */
+            d[2] = (unsigned char)(v[0] + 0.5); d[3] = (unsigned char)(v[3] + 0.5);
+        }
+    }
+}
+
+static void put32(unsigned char *o, uint32_t v)
+{
+    o[0] = (unsigned char)v; o[1] = (unsigned char)(v >> 8);
+    o[2] = (unsigned char)(v >> 16); o[3] = (unsigned char)(v >> 24);
+}
+
+static void api_prop_disc(int fd, const char *query)
+{
+    char rotor[64] = "", band[16] = "", sz[16] = "", mp[8] = "";
+    query_param(query, "rotor", rotor, sizeof(rotor));
+    query_param(query, "band",  band,  sizeof(band));
+    int size = query_param(query, "size", sz, sizeof(sz)) ? atoi(sz) : 360;
+    if (size < 64) size = 64; else if (size > 1024) size = 1024;
+    /* ?map=0: coverage only (client renders its own world map) */
+    int withmap = query_param(query, "map", mp, sizeof(mp)) ? atoi(mp) != 0 : 1;
+
+    /* Band: ?band= when it is one of the rotor's bands, else its first band */
+    double mhz = 0; char use[16] = "", all[64] = "";   /* all = valid bands, CSV */
+    for (int i = 0; g_cfg.prop_enabled && i < g_cfg.num_rotors; i++) {
+        if (strcmp(g_cfg.rotors[i].name, rotor)) continue;
+        char tmp[64]; snprintf(tmp, sizeof(tmp), "%s", g_cfg.rotors[i].prop_band);
+        char *sv = NULL;
+        for (char *tok = strtok_r(tmp, ",", &sv); tok; tok = strtok_r(NULL, ",", &sv)) {
+            while (*tok == ' ') tok++;
+            double f = prop_band_mhz(tok);
+            if (f <= 0) continue;
+            size_t al = strlen(all);
+            snprintf(all + al, sizeof(all) - al, "%s%s", al ? "," : "", tok);
+            if (!mhz || !strcasecmp(tok, band)) { mhz = f; snprintf(use, sizeof(use), "%s", tok); }
+        }
+        break;
+    }
+    if (mhz <= 0) { dprintf(fd,"HTTP/1.1 404 Not Found\r\nContent-Length: 0\r\n\r\n"); return; }
+
+    unsigned char *data = NULL; size_t len = 0; char lengths[64] = "";
+    pthread_mutex_lock(&g_prop_lock);
+    for (int i = 0; i < PROP_CACHE_MAX; i++) {
+        PropEntry *e = &g_prop[i];
+        if (e->mhz > 0 && fabs(e->mhz - mhz) < 0.01 && e->data) {
+            data = malloc(e->len);
+            if (data) { memcpy(data, e->data, e->len); len = e->len; }
+            snprintf(lengths, sizeof(lengths), "%s", e->lengths);
+            break;
+        }
+    }
+    pthread_mutex_unlock(&g_prop_lock);
+    if (!data) { dprintf(fd,"HTTP/1.1 503 Service Unavailable\r\nContent-Length: 0\r\n\r\n"); return; }
+
+    /* Day frame: first zlib stream (length = first X-2Z-Lengths value) */
+    unsigned long dlen = strtoul(lengths, NULL, 10);
+    if (!dlen || dlen > len) dlen = len;
+    uLongf blen = (uLongf)PROP_W * PROP_H * 2 + 4096;
+    unsigned char *bmp = malloc(blen);
+    int w = 0, h = 0;
+    unsigned char *styled = NULL;
+    if (bmp && uncompress(bmp, &blen, data, (uLong)dlen) == Z_OK)
+        styled = disc_style_map(bmp, blen, &w, &h, withmap);
+    free(data); free(bmp);
+    if (!styled) { dprintf(fd,"HTTP/1.1 500 Internal Server Error\r\nContent-Length: 0\r\n\r\n"); return; }
+
+    size_t pix = (size_t)size * size * 4, total = 54 + pix;
+    unsigned char *out = malloc(total);
+    if (!out) { free(styled); dprintf(fd,"HTTP/1.1 500 Internal Server Error\r\nContent-Length: 0\r\n\r\n"); return; }
+    memset(out, 0, 54);
+    out[0] = 'B'; out[1] = 'M'; put32(out + 2, (uint32_t)total); put32(out + 10, 54);
+    put32(out + 14, 40); put32(out + 18, (uint32_t)size);
+    put32(out + 22, (uint32_t)-size);              /* negative height = top-down */
+    out[26] = 1; out[28] = 32;                     /* 1 plane, 32 bpp, BI_RGB */
+    put32(out + 34, (uint32_t)pix);
+    disc_project(styled, w, h, out + 54, size, g_cfg.wind_lat, g_cfg.wind_lon);
+    free(styled);
+
+    dprintf(fd,
+        "HTTP/1.1 200 OK\r\nContent-Type: image/bmp\r\nContent-Length: %zu\r\n"
+        "Cache-Control: max-age=300\r\nX-Prop-Band: %s\r\nX-Prop-Bands: %s\r\n"
+        "Connection: close\r\n\r\n", total, use, all);
+    send(fd, out, total, MSG_NOSIGNAL);
+    free(out);
 }
 
 /* ─── Server log tail → SSE ──────────────────────────────────────────────── */
@@ -1736,21 +3557,6 @@ static void *log_tail_thread(void *arg)
 }
 
 /* GET /api/log?lines=N — last N lines of the server log file */
-/* Parse "[YYYY-MM-DD HH:MM:SS] ..." → Unix timestamp (0 on failure) */
-static time_t parse_log_ts(const char *line)
-{
-    if (!line || line[0] != '[') return 0;
-    int yr, mo, dy, hr, mn, sc;
-    if (sscanf(line, "[%d-%d-%d %d:%d:%d]",
-               &yr, &mo, &dy, &hr, &mn, &sc) != 6) return 0;
-    struct tm t;
-    memset(&t, 0, sizeof(t));
-    t.tm_year = yr - 1900; t.tm_mon = mo - 1; t.tm_mday = dy;
-    t.tm_hour = hr;        t.tm_min  = mn;    t.tm_sec   = sc;
-    t.tm_isdst = -1;
-    return mktime(&t);
-}
-
 /* Helper: append one JSON-escaped log line to output buffer.
    Grows *out / *cap as needed.  Returns 0 on alloc failure. */
 static int log_json_append(char **out, size_t *pos, size_t *cap,
@@ -1782,6 +3588,9 @@ static int log_json_append(char **out, size_t *pos, size_t *cap,
    ?lines=N       return last N lines (ring-buffer, default 1000, max 50 000) */
 static void api_log_get(int fd, const char *req)
 {
+    if (auth_configured() && token_role(http_bearer(req)) < 0) {
+        dprintf(fd,"HTTP/1.1 401 Unauthorized\r\nContent-Length: 0\r\n\r\n"); return;
+    }
     if (!g_cfg.logfile[0]) {
         dprintf(fd, "HTTP/1.1 200 OK\r\nContent-Type: application/json\r\n"
                     "Access-Control-Allow-Origin: *\r\nContent-Length: 2\r\n\r\n[]");
@@ -1807,14 +3616,19 @@ static void api_log_get(int fd, const char *req)
     if (ss) {
         /* Mode 1: return all lines with ts >= since */
         time_t since = (time_t)atoll(ss + 6);
+        /* "[YYYY-MM-DD HH:MM:SS]" sorts as a string: compare against since
+           as text instead of a mktime() per line (log can be very large) */
+        struct tm st;
+        localtime_r(&since, &st);
+        char sincestr[32];
+        strftime(sincestr, sizeof(sincestr), "[%Y-%m-%d %H:%M:%S]", &st);
         int nfound = 0;
         char buf[2048];
         while (fgets(buf, sizeof(buf), f) && nfound < 50000) {
             size_t len = strlen(buf);
             if (len > 0 && buf[len-1] == '\n') buf[--len] = '\0';
             if (len == 0) continue;
-            time_t ts = parse_log_ts(buf);
-            if (ts < since) continue;
+            if (buf[0] != '[' || strncmp(buf, sincestr, 21) < 0) continue;
             if (!log_json_append(&out, &pos, &cap, buf, &first)) break;
             nfound++;
         }
@@ -1869,8 +3683,8 @@ static void api_log_get(int fd, const char *req)
 /* POST /api/log/clear — truncate log file (admin auth required) */
 static void api_log_clear(int fd, const char *req)
 {
-    const char *tok = http_bearer(req);
-    if (g_cfg.web_password[0] && !token_valid(tok)) {
+    int role = token_role(http_bearer(req));
+    if (role < 1 || (role == 1 && !g_cfg.perm_mgr_logclear)) {
         dprintf(fd,"HTTP/1.1 401 Unauthorized\r\nContent-Length: 0\r\n\r\n"); return;
     }
     if (g_cfg.logfile[0]) {
@@ -1895,13 +3709,7 @@ static void *http_conn_thread(void *arg)
     /* Strip query string */
     char *qs = strchr(path,'?'); if (qs) *qs='\0';
 
-    /* Control-password gate: GOTO and STOP require a valid token when control password is set */
-    if (g_cfg.web_view_password[0] &&
-        (!strcmp(path,"/api/goto") || !strcmp(path,"/api/stop")) &&
-        !token_valid(http_bearer(req))) {
-        dprintf(fd,"HTTP/1.1 401 Unauthorized\r\nContent-Length: 0\r\n\r\n");
-        free(ca); close(fd); return NULL;
-    }
+    /* GOTO/STOP access control lives in api_goto/api_stop (role-based) */
 
     if (!strcmp(path,"/") || !strcmp(path,"")) {
         /* Redirect to index.html, keeping any query string (deep links like ?tab=map&view=satellite).
@@ -1910,6 +3718,7 @@ static void *http_conn_thread(void *arg)
         dprintf(fd,"HTTP/1.1 302 Found\r\nLocation: /index.html%s\r\nContent-Length: 0\r\n\r\n", qs ? qs : "");
     } else if (!strcmp(path,"/api/events") && !strcmp(method,"GET")) {
         SseArg *sa = malloc(sizeof(SseArg)); sa->fd = fd;
+        snprintf(sa->tok, sizeof(sa->tok), "%s", http_bearer(req));
         pthread_t t; pthread_attr_t attr;
         pthread_attr_init(&attr); pthread_attr_setdetachstate(&attr,PTHREAD_CREATE_DETACHED);
         pthread_create(&t,&attr,sse_client_thread,sa);
@@ -1917,6 +3726,20 @@ static void *http_conn_thread(void *arg)
         free(ca); return NULL; /* fd ownership transferred */
     } else if (!strcmp(path,"/api/status")  && !strcmp(method,"GET"))  {
         api_status(fd);
+    } else if (!strcmp(path,"/api/rotors")  && !strcmp(method,"GET"))  {
+        api_rotors(fd);
+    } else if (!strcmp(path,"/api/prop")      && !strcmp(method,"GET"))  {
+        api_prop(fd, qs ? qs + 1 : "");
+    } else if (!strcmp(path,"/api/prop/disc") && !strcmp(method,"GET"))  {
+        api_prop_disc(fd, qs ? qs + 1 : "");
+    } else if (!strcmp(path,"/api/prop/status") && !strcmp(method,"GET")) {
+        api_prop_status(fd);
+    } else if (!strcmp(path,"/api/update")    && !strcmp(method,"GET"))  {
+        api_update_get(fd, req, qs ? qs + 1 : "");
+    } else if (!strcmp(path,"/api/update")    && !strcmp(method,"POST")) {
+        api_update_start(fd, req);
+    } else if (!strcmp(path,"/api/reset")     && !strcmp(method,"POST")) {
+        api_reset(fd, req);
     } else if (!strcmp(path,"/api/hist")      && !strcmp(method,"GET"))  {
         api_hist(fd);
     } else if (!strcmp(path,"/api/hist-meteo") && !strcmp(method,"GET")) {
@@ -1939,8 +3762,16 @@ static void *http_conn_thread(void *arg)
         api_stop(fd, req);
     } else if (!strcmp(path,"/api/storm")    && !strcmp(method,"POST")) {
         api_storm(fd, req);
-    } else if (!strcmp(path,"/api/set-password") && !strcmp(method,"POST")) {
-        api_set_password(fd, req);
+    } else if (!strcmp(path,"/api/users") && !strcmp(method,"GET")) {
+        api_users(fd, req, 0);
+    } else if (!strcmp(path,"/api/users") && !strcmp(method,"POST")) {
+        api_users(fd, req, 1);
+    } else if (!strcmp(path,"/api/smtp-test") && !strcmp(method,"POST")) {
+        api_smtp_test(fd, req);
+    } else if (!strcmp(path,"/api/change-password") && !strcmp(method,"POST")) {
+        api_change_password(fd, req);
+    } else if (!strcmp(path,"/api/forgot-password") && !strcmp(method,"POST")) {
+        api_forgot_password(fd, req);
     } else if (!strcmp(path,"/api/log")       && !strcmp(method,"GET"))  {
         api_log_get(fd, req);
     } else if (!strcmp(path,"/api/log/clear") && !strcmp(method,"POST")) {
@@ -2034,17 +3865,21 @@ int main(int argc, char *argv[])
     }
 
     cfg_read(config);
+    tokens_load();       /* restore "remember me" logins across restarts  */
+    prop_cache_load();   /* restore propagation maps — no refetch needed  */
 
     /* Init wind extended fields to NaN */
     g_wind.temp_c = g_wind.feels_like_c = g_wind.humidity_pct =
     g_wind.baro_hpa = g_wind.precip_mm = g_wind.uv_index = g_wind.solar_wm2 =
         (double)__builtin_nan("");
 
-    pthread_t t_unix, t_http, t_sim, t_log;
+    pthread_t t_unix, t_http, t_sim, t_log, t_prop, t_upd;
     pthread_create(&t_unix, NULL, unix_rx_thread, NULL);
     pthread_create(&t_http, NULL, http_thread,    NULL);
     pthread_create(&t_sim,  NULL, sim_thread,     NULL);
     pthread_create(&t_log,  NULL, log_tail_thread, NULL);
+    pthread_create(&t_prop, NULL, prop_thread,    NULL);
+    pthread_create(&t_upd,  NULL, update_thread,  NULL);
 
     pthread_join(t_unix, NULL);
     pthread_join(t_http, NULL);

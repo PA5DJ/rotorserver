@@ -1,0 +1,12 @@
+[Unit]
+Description=Update N1MM Rotor Server to the newest version
+Wants=network-online.target
+After=network-online.target
+
+[Service]
+Type=oneshot
+TimeoutStartSec=30min
+ExecStart=/usr/local/lib/n1mm_rotor_server/selfupdate.sh
+# Also when the script was killed: never leave the request, that would start it again
+ExecStopPost=/bin/rm -f /etc/n1mm_rotor_server/update.request
+ExecStopPost=/bin/bash -c '[ "$SERVICE_RESULT" = success ] || grep -qs ^failed /run/n1mm_rotor_update || echo "failed the updater was interrupted" > /run/n1mm_rotor_update'

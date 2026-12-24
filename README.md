@@ -2,7 +2,7 @@
 
 Antenna rotor control server for **N1MM Logger+**, with built-in storm protection, wind monitoring, and a fully web-based interface. Runs on any Debian-based Linux system — a Raspberry Pi is a perfect fit for a permanent shack installation.
 
-![N1MM Rotor Server — rotor compass cards](https://rotorserver.pd5dj.nl/images/main-dark.png)
+![N1MM Rotor Server — rotor compass cards](../../WEB/images/main-dark.png)
 
 ---
 
@@ -37,11 +37,11 @@ Currently two rotor protocols are implemented: **Yaesu GS-232A/B** and **Prosist
 
 | Rotors | Meteo |
 |--------|-------|
-| ![Rotors tab](https://rotorserver.pd5dj.nl/images/main.png) | ![Meteo tab](https://rotorserver.pd5dj.nl/images/meteo.png) |
+| ![Rotors tab](../../WEB/images/main.png) | ![Meteo tab](../../WEB/images/meteo.png) |
 
 | Wind history | Log viewer |
 |---|---|
-| ![Wind history](https://rotorserver.pd5dj.nl/images/meteo-history.png) | ![Log viewer](https://rotorserver.pd5dj.nl/images/log.png) |
+| ![Wind history](../../WEB/images/meteo-history.png) | ![Log viewer](../../WEB/images/log.png) |
 
 ---
 
@@ -57,8 +57,8 @@ Currently two rotor protocols are implemented: **Yaesu GS-232A/B** and **Prosist
 ## Installation
 
 ```bash
-git clone https://github.com/PD5DJ/rotorserver.git
-cd rotorserver
+git clone https://github.com/PA5DJ/N1MM-Rotor-Solution.git
+cd N1MM-Rotor-Solution/N1MM_Rotor_Server/LINUX/src
 sudo bash install.sh
 ```
 
@@ -158,4 +158,4 @@ For each antenna:
 
 ## More information
 
-Full documentation and feature overview: **[rotorserver.pd5dj.nl](https://rotorserver.pd5dj.nl/)**
+Full documentation and feature overview: **[www.ham4life.com](https://www.ham4life.com/)**

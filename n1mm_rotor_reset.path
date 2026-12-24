@@ -1,0 +1,8 @@
+[Unit]
+Description=Resets N1MM Rotor Server to its defaults when the web interface asks for it
+
+[Path]
+PathExists=/etc/n1mm_rotor_server/reset.request
+
+[Install]
+WantedBy=multi-user.target

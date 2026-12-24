@@ -15,7 +15,7 @@
  * List:    sudo ./n1mm_rotor_server --list
  * Run:     ./n1mm_rotor_server --run
  *
- * Built by PD5DJ
+ * Built by PA5DJ
  */
 
 #define _POSIX_C_SOURCE 200809L
@@ -43,7 +43,7 @@
 #include <sys/un.h>
 
 /* ─── Constants ─────────────────────────────────────────────────────────── */
-#define VERSION              "2.11.0"
+#define VERSION              "2.17.1"
 #define MAX_ROTORS           16
 #define DEFAULT_CONFIG       "/etc/n1mm_rotor_server/n1mm_rotor_server.conf"
 #define LOG_FILE             "/var/log/n1mm_rotor_server.log"
@@ -115,6 +115,8 @@ typedef struct {
     int  return_timeout_min;   /* 0=off, else minutes idle before return to storm  */
     double pos_lat, pos_lon;   /* mast GPS position in decimal degrees, for the Map tab */
     double map_line_len_m;     /* Map tab: direction-line length in meters (0/unset = default) */
+    char prop_band[64];        /* web UI: VOACAP overlay bands, CSV ("" = off); carried for config rewrites */
+    char bands[96];            /* web UI / clients: bands this antenna covers, CSV; carried for config rewrites */
 } RotorCfg;
 
 typedef enum { PROTO_YAESU, PROTO_PROSISTEL } Protocol;
@@ -156,6 +158,8 @@ typedef struct {
     /* Wind monitor */
     int    wind_enabled;              /* 0=off, 1=on                              */
     char   wind_source[16];           /* "openmeteo"|"yrno"|"owm"|"wapi"|"serial"|"udp" */
+    char   wind_priority[128];        /* CSV source priority list, highest first (v2.13+);
+                                         empty = migrate from wind_source (+ old fallback) */
     double wind_lat;                  /* internet sources: latitude               */
     double wind_lon;                  /* internet sources: longitude              */
     int    wind_interval_min;         /* internet sources: fetch interval (5–60 min) */
@@ -183,7 +187,46 @@ typedef struct {
     int    web_enabled;               /* 0=off, 1=on                              */
     int    web_port;                  /* HTTP listen port (default 80)            */
     char   web_password[64];          /* password for write operations (empty=none) */
+    char   web_view_password[64];     /* control password — used by n1mm_rotor_web;
+                                         carried here so rewrites don't drop it    */
+    int    session_timeout_min;       /* idem                                       */
+
+    /* ── SMTP mail notifications (v2.14+) ─────────────────────────────── */
+    int    smtp_enabled;
+    char   smtp_host[128];
+    int    smtp_port;                 /* default 587 */
+    char   smtp_security[12];         /* "none" | "ssl" | "starttls"        */
+    char   smtp_user[96];
+    char   smtp_pass[96];
+    char   smtp_from[96];             /* empty = smtp_user                  */
+    char   smtp_to[192];              /* comma-separated recipients         */
+    int    smtp_ev_storm;             /* mail on storm correction start/stop */
+    int    smtp_ev_fallback;          /* mail on wind source switch          */
+    int    smtp_ev_rotor;             /* mail on rotor connection lost/back  */
+    int    smtp_ev_start;             /* mail on server start                */
+    char   web_base_url[160];         /* public URL of the web UI, for mails */
+    /* VOACAP propagation overlay (web UI) — carried for config rewrites */
+    int    prop_enabled;
+    int    prop_watts;
+    char   prop_mode[8];
+    char   prop_server[128];
+
+    /* ── Web accounts (v2.14+) — used by n1mm_rotor_web for login; carried
+     *    here so config rewrites by this binary don't drop them ─────────── */
+#define MAX_WEB_USERS 8
+    int    num_users;
+    struct { char name[32]; char hash[128]; int role;
+             char email[64]; int must_change; } users[MAX_WEB_USERS];
+                                      /* role: 0=user 1=manager 2=admin      */
+    /* Per-role permissions — managed by n1mm_rotor_web, carried here */
+    int    perm_user_control, perm_user_storm;
+    int    perm_mgr_storm_toggle;
+    int    perm_mgr_rotors, perm_mgr_meteo, perm_mgr_storm_cfg;
+    int    perm_mgr_storm_control, perm_mgr_logclear, perm_mgr_power;
 } Config;
+
+/* Fire-and-forget e-mail notification (defined after the sanitizers) */
+static void smtp_notify(const char *subject, const char *fmt, ...);
 
 /* ─── Globals ───────────────────────────────────────────────────────────── */
 static Config  g_cfg;
@@ -251,10 +294,11 @@ static char            g_ecowitt_last_pk[64] = "";
 
 /* Ecowitt fallback state — written by wind_thread, read by gui broadcast */
 static volatile time_t g_last_ecowitt_rx     = 0; /* unix time of last successful Ecowitt push */
-static volatile int    g_wind_fallback_active = 0; /* 1 = currently using internet fallback     */
+static volatile int    g_wind_fallback_active = 0; /* active wind-priority index (0 = primary)   */
 
 /* Forward declarations */
 static int  config_write(const char *path);
+static void config_patch_key(const char *path, const char *key, const char *val);
 static void gui_send_all(const char *msg);
 static void storm_apply_goto(void);
 
@@ -269,10 +313,24 @@ static long long now_ms(void)
 /* ─── Logging ───────────────────────────────────────────────────────────── */
 
 /* Remove log entries older than LOG_KEEP_HOURS.
-   Must be called with g_log_lock held and g_logfp open. */
+   Must be called with g_log_lock held and g_logfp open.
+   Rewrites the file in place: the service user owns the log file but cannot
+   create a temp file next to it in /var/log, so a tmp+rename never worked. */
 static void log_rotate(void)
 {
-    if (!g_logfp) return;
+    if (!g_logfp) {
+        /* File logging was lost (log file renamed/deleted while /var/log is
+         * not writable for the service user, or open failed at startup).
+         * Keep retrying once per rotate interval so logging resumes as soon
+         * as the file exists again with the right permissions. */
+        g_logfp = fopen(LOG_FILE, "a");
+        if (!g_logfp)
+            fprintf(stdout, "Warning: log file %s is gone and cannot be "
+                    "recreated (%s) — run: sudo touch %s && sudo chown "
+                    "$(whoami) %s\n",
+                    LOG_FILE, strerror(errno), LOG_FILE, LOG_FILE);
+        return;
+    }
     fflush(g_logfp);
     fclose(g_logfp);
     g_logfp = NULL;
@@ -283,37 +341,44 @@ static void log_rotate(void)
         return;
     }
 
-    char tmppath[300];
-    snprintf(tmppath, sizeof(tmppath), "%s.tmp", LOG_FILE);
-    FILE *out = fopen(tmppath, "w");
-    if (!out) { fclose(in); g_logfp = fopen(LOG_FILE, "a"); return; }
-
+    /* "[YYYY-MM-DD HH:MM:SS]" sorts as a string: compare against the cutoff
+       instead of a mktime() per line (fast on large files) */
     time_t cutoff = time(NULL) - (time_t)LOG_KEEP_HOURS * 3600;
+    struct tm ct;
+    localtime_r(&cutoff, &ct);
+    char cutstr[32];
+    strftime(cutstr, sizeof(cutstr), "[%Y-%m-%d %H:%M:%S]", &ct);
+
+    size_t cap = 65536, pos = 0;
+    char *keep = malloc(cap);
+    if (!keep) { fclose(in); g_logfp = fopen(LOG_FILE, "a"); return; }
+    int ok = 1;
     char buf[2048];
     while (fgets(buf, sizeof(buf), in)) {
-        /* Parse [YYYY-MM-DD HH:MM:SS] */
-        struct tm tm2 = {0};
-        int yr, mo, dy, hr, mi, se;
-        if (sscanf(buf, "[%d-%d-%d %d:%d:%d]", &yr, &mo, &dy, &hr, &mi, &se) == 6) {
-            tm2.tm_year  = yr - 1900;
-            tm2.tm_mon   = mo - 1;
-            tm2.tm_mday  = dy;
-            tm2.tm_hour  = hr;
-            tm2.tm_min   = mi;
-            tm2.tm_sec   = se;
-            tm2.tm_isdst = -1;
-            if (mktime(&tm2) < cutoff) continue;  /* drop old entry */
-        }
+        if (buf[0] == '[' && strncmp(buf, cutstr, 21) < 0) continue;  /* drop old entry */
         /* Drop high-frequency broadcast lines that no longer belong in the
            log file (may still be present from older server versions). */
         if (strstr(buf, "] Bcast")           ||
             strstr(buf, "] Bcast[SIM]")      ||
             strstr(buf, "] Wind: broadcast")) continue;
-        fputs(buf, out);
+        size_t len = strlen(buf);
+        if (pos + len > cap) {
+            size_t ncap = (pos + len) * 2;
+            char *tmp = realloc(keep, ncap);
+            if (!tmp) { ok = 0; break; }   /* out of memory: leave file as is */
+            keep = tmp; cap = ncap;
+        }
+        memcpy(keep + pos, buf, len);
+        pos += len;
     }
     fclose(in);
-    fclose(out);
-    rename(tmppath, LOG_FILE);
+
+    FILE *out = ok ? fopen(LOG_FILE, "w") : NULL;
+    if (out) {
+        fwrite(keep, 1, pos, out);
+        fclose(out);
+    }
+    free(keep);
     g_logfp = fopen(LOG_FILE, "a");
 }
 
@@ -676,14 +741,23 @@ static void handle_xml(const char *xml, int len)
         if (!xml_get(buf, "goazi", goazi_s,  sizeof(goazi_s))) return;
         xml_get(buf, "offset", offset_s, sizeof(offset_s));
 
+        /* <admin>1</admin> — sent by the web server for commands authorised
+         * with the admin password; admin always overrides the storm block. */
+        char admin_s[8] = {0};
+        xml_get(buf, "admin", admin_s, sizeof(admin_s));
+        int is_admin = (admin_s[0] == '1');
+
         double n1mm_az = atof(goazi_s) + atof(offset_s);
         Rotor *r = find_rotor(rname);
         if (!r) { logmsg("GOTO: unknown rotor '%s'", rname); return; }
 
-        if (r->storm_active && g_cfg.storm_block_manual && !r->cfg.always_controllable) {
+        if (r->storm_active && g_cfg.storm_block_manual &&
+            !r->cfg.always_controllable && !is_admin) {
             logmsg("GOTO rotor '%s' ignored — storm override active", rname);
             return;
         }
+        if (is_admin && r->storm_active)
+            logmsg("GOTO rotor '%s' — admin override during storm correction", rname);
 
         double actual_az = antenna_to_dial(n1mm_az, r->cfg.offset);
 
@@ -742,7 +816,8 @@ static void *udp_rx_thread(void *arg)
             if (strncmp(buf, "STORM ON", 8) == 0) {
                 g_storm_active      = 1;
                 g_cfg.storm_enabled = 1;
-                config_write(g_config_path);          /* persist across restarts */
+                config_patch_key(g_config_path, "storm_enabled",
+                                 g_cfg.storm_enabled ? "1" : "0");          /* persist across restarts */
                 g_wind_bcast_now    = 1;
                 logmsg("Storm mode ACTIVATED (GUI)");
             } else if (strncmp(buf, "STORM OFF", 9) == 0) {
@@ -751,7 +826,8 @@ static void *udp_rx_thread(void *arg)
                 g_cfg.storm_enabled = 0;
                 for (int i = 0; i < g_num_rotors; i++)
                     g_rotors[i].storm_active = 0;     /* stop all correction */
-                config_write(g_config_path);          /* persist across restarts */
+                config_patch_key(g_config_path, "storm_enabled",
+                                 g_cfg.storm_enabled ? "1" : "0");          /* persist across restarts */
                 g_wind_bcast_now    = 1;
                 logmsg("Storm mode DEACTIVATED (GUI)");
             } else if (strncmp(buf, "STORM FORCE", 11) == 0) {
@@ -762,7 +838,8 @@ static void *udp_rx_thread(void *arg)
                 for (int i = 0; i < g_num_rotors; i++)
                     g_rotors[i].storm_active = g_cfg.rotors[i].storm_enabled;
                 storm_apply_goto();
-                config_write(g_config_path);
+                config_patch_key(g_config_path, "storm_enabled",
+                                 g_cfg.storm_enabled ? "1" : "0");
                 g_wind_bcast_now    = 1;
                 logmsg("Storm correction FORCED (UDP — bypass sustain)");
             } else if (strncmp(buf, "WIND?", 5) == 0) {
@@ -821,6 +898,9 @@ static void try_reconnect(Rotor *r, long long now)
     char resolved[256];
     resolve_symlink(devpath, resolved, sizeof(resolved));
     logmsg("Rotor '%s': reconnected on %s", r->cfg.name, resolved);
+    if (g_cfg.smtp_ev_rotor)
+        smtp_notify("Rotor connection restored",
+                    "Rotor '%s' reconnected on %s.", r->cfg.name, resolved);
 
     if (r->protocol == PROTO_PROSISTEL) {
         prosistel_disable_cpm(r);
@@ -1033,6 +1113,11 @@ static void *poll_bcast_thread(void *arg)
                 if (r->consec_errors >= MAX_CONSEC_ERRORS) {
                     logmsg("Rotor '%s': %d consecutive errors — port closed, retry in %d s",
                            r->cfg.name, MAX_CONSEC_ERRORS, RECONNECT_INTERVAL_MS / 1000);
+                    if (g_cfg.smtp_ev_rotor)
+                        smtp_notify("Rotor connection lost",
+                                    "Rotor '%s': no response from the controller - "
+                                    "serial port closed, reconnecting every %d s.",
+                                    r->cfg.name, RECONNECT_INTERVAL_MS / 1000);
                     close(r->fd);
                     r->fd               = -1;
                     r->consec_errors    = 0;
@@ -1085,7 +1170,57 @@ static void *poll_bcast_thread(void *arg)
     return NULL;
 }
 
+/* ─── Wind source priority ──────────────────────────────────────────────── */
+/* Ensure wind_priority is filled — migrate configs from before v2.13:
+ * wind_source (+ the old Ecowitt-only fallback) become a two-entry list. */
+static void wind_priority_migrate(void)
+{
+    if (g_cfg.wind_priority[0]) return;
+    if (strcmp(g_cfg.wind_source, "ecowitt") == 0 && g_cfg.wind_ecowitt_fallback[0])
+        snprintf(g_cfg.wind_priority, sizeof(g_cfg.wind_priority), "ecowitt,%s",
+                 g_cfg.wind_ecowitt_fallback);
+    else
+        snprintf(g_cfg.wind_priority, sizeof(g_cfg.wind_priority), "%s",
+                 g_cfg.wind_source[0] ? g_cfg.wind_source : "openmeteo");
+}
+
 /* ─── Config file ────────────────────────────────────────────────────────── */
+
+/* Patch ONE key=value line in the config file, leaving every other line
+ * untouched (atomic via tmp + rename). The file is shared with
+ * n1mm_rotor_web, which manages fields this long-running process never
+ * sees updated in memory — accounts added via the web UI, SMTP and web
+ * settings do NOT restart this service. A full config_write() from the
+ * running server therefore WIPES those (that is how web accounts got lost
+ * up to v2.16.2): use this for anything the server persists at runtime. */
+static void config_patch_key(const char *path, const char *key, const char *val)
+{
+    FILE *f = fopen(path, "r");
+    if (!f) return;
+    char tmp[PATH_MAX + 8];
+    snprintf(tmp, sizeof(tmp), "%s.tmp", path);
+    FILE *o = fopen(tmp, "w");
+    if (!o) { fclose(f); return; }
+    char line[1024];
+    size_t klen = strlen(key);
+    int done = 0;
+    while (fgets(line, sizeof(line), f)) {
+        if (!done && strncmp(line, key, klen) == 0 && line[klen] == '=') {
+            fprintf(o, "%s=%s\n", key, val);
+            done = 1;
+        } else {
+            fputs(line, o);
+        }
+    }
+    if (!done) fprintf(o, "%s=%s\n", key, val);
+    fclose(f);
+    /* rename() replaces the inode: keep the config's mode (password hashes) */
+    struct stat st;
+    if (stat(path, &st) == 0) chmod(tmp, st.st_mode & 07777);
+    if (fclose(o) != 0 || rename(tmp, path) != 0)
+        logmsg("WARNING: could not update %s in config", key);
+}
+
 static int config_write(const char *path)
 {
     FILE *f = fopen(path, "w");
@@ -1101,7 +1236,9 @@ static int config_write(const char *path)
 
     fprintf(f, "# Wind monitor\n");
     fprintf(f, "wind_enabled=%d\n",        g_cfg.wind_enabled);
+    wind_priority_migrate();
     fprintf(f, "wind_source=%s\n",         g_cfg.wind_source[0] ? g_cfg.wind_source : "openmeteo");
+    fprintf(f, "wind_priority=%s\n",       g_cfg.wind_priority);
     fprintf(f, "wind_lat=%.6f\n",          g_cfg.wind_lat);
     fprintf(f, "wind_lon=%.6f\n",          g_cfg.wind_lon);
     fprintf(f, "wind_interval_min=%d\n",   g_cfg.wind_interval_min);
@@ -1130,9 +1267,49 @@ static int config_write(const char *path)
     fprintf(f, "# Web interface\n");
     fprintf(f, "web_enabled=%d\n",       g_cfg.web_enabled);
     fprintf(f, "web_port=%d\n",          g_cfg.web_port);
-    fprintf(f, "web_password=%s\n\n",    g_cfg.web_password);
+    fprintf(f, "web_password=%s\n",      g_cfg.web_password);
+    fprintf(f, "web_view_password=%s\n", g_cfg.web_view_password);
+    fprintf(f, "session_timeout_min=%d\n\n", g_cfg.session_timeout_min);
 
-    fprintf(f, "# Rotors\n");
+    fprintf(f, "# SMTP mail notifications\n");
+    fprintf(f, "smtp_enabled=%d\n",   g_cfg.smtp_enabled);
+    fprintf(f, "smtp_host=%s\n",      g_cfg.smtp_host);
+    fprintf(f, "smtp_port=%d\n",      g_cfg.smtp_port);
+    fprintf(f, "smtp_security=%s\n",  g_cfg.smtp_security[0] ? g_cfg.smtp_security : "starttls");
+    fprintf(f, "smtp_user=%s\n",      g_cfg.smtp_user);
+    fprintf(f, "smtp_pass=%s\n",      g_cfg.smtp_pass);
+    fprintf(f, "smtp_from=%s\n",      g_cfg.smtp_from);
+    fprintf(f, "smtp_to=%s\n",        g_cfg.smtp_to);
+    fprintf(f, "web_base_url=%s\n",   g_cfg.web_base_url);
+    fprintf(f, "prop_enabled=%d\n",   g_cfg.prop_enabled);
+    fprintf(f, "prop_watts=%d\n",     g_cfg.prop_watts > 0 ? g_cfg.prop_watts : 100);
+    fprintf(f, "prop_mode=%s\n",      g_cfg.prop_mode[0] ? g_cfg.prop_mode : "CW");
+    fprintf(f, "prop_server=%s\n",    g_cfg.prop_server[0] ? g_cfg.prop_server : "ohb.hamclock.app");
+    fprintf(f, "smtp_ev_storm=%d\n",    g_cfg.smtp_ev_storm);
+    fprintf(f, "smtp_ev_fallback=%d\n", g_cfg.smtp_ev_fallback);
+    fprintf(f, "smtp_ev_rotor=%d\n",    g_cfg.smtp_ev_rotor);
+    fprintf(f, "smtp_ev_start=%d\n\n",  g_cfg.smtp_ev_start);
+
+    fprintf(f, "# Web accounts (role: 0=user 1=manager 2=admin)\n");
+    fprintf(f, "num_users=%d\n", g_cfg.num_users);
+    for (int i = 0; i < g_cfg.num_users; i++) {
+        fprintf(f, "user%d_name=%s\n",  i, g_cfg.users[i].name);
+        fprintf(f, "user%d_hash=%s\n",  i, g_cfg.users[i].hash);
+        fprintf(f, "user%d_role=%d\n",  i, g_cfg.users[i].role);
+        fprintf(f, "user%d_email=%s\n", i, g_cfg.users[i].email);
+        fprintf(f, "user%d_must_change=%d\n", i, g_cfg.users[i].must_change);
+    }
+    fprintf(f, "\n# Role permissions\n");
+    fprintf(f, "perm_user_control=%d\n",      g_cfg.perm_user_control);
+    fprintf(f, "perm_user_storm=%d\n",        g_cfg.perm_user_storm);
+    fprintf(f, "perm_mgr_storm_toggle=%d\n",  g_cfg.perm_mgr_storm_toggle);
+    fprintf(f, "perm_mgr_rotors=%d\n",        g_cfg.perm_mgr_rotors);
+    fprintf(f, "perm_mgr_meteo=%d\n",         g_cfg.perm_mgr_meteo);
+    fprintf(f, "perm_mgr_storm_cfg=%d\n",     g_cfg.perm_mgr_storm_cfg);
+    fprintf(f, "perm_mgr_storm_control=%d\n", g_cfg.perm_mgr_storm_control);
+    fprintf(f, "perm_mgr_logclear=%d\n",      g_cfg.perm_mgr_logclear);
+    fprintf(f, "perm_mgr_power=%d\n",         g_cfg.perm_mgr_power);
+    fprintf(f, "\n# Rotors\n");
     fprintf(f, "num_rotors=%d\n\n", g_cfg.num_rotors);
 
     for (int i = 0; i < g_cfg.num_rotors; i++) {
@@ -1150,6 +1327,8 @@ static int config_write(const char *path)
         fprintf(f, "rotor%d_simulate=%d\n",             i, c->simulate);
         fprintf(f, "rotor%d_pos_lat=%.6f\n",             i, c->pos_lat);
         fprintf(f, "rotor%d_pos_lon=%.6f\n",             i, c->pos_lon);
+        fprintf(f, "rotor%d_prop_band=%s\n",             i, c->prop_band);
+        fprintf(f, "rotor%d_bands=%s\n",                 i, c->bands);
         fprintf(f, "rotor%d_map_line_len_m=%.2f\n\n",    i, c->map_line_len_m);
     }
 
@@ -1175,6 +1354,7 @@ static int config_read(const char *path)
     snprintf(g_cfg.bcast_addr, sizeof(g_cfg.bcast_addr), "%s", DEFAULT_BCAST_ADDR);
     g_cfg.wind_enabled      = 0;
     snprintf(g_cfg.wind_source, sizeof(g_cfg.wind_source), "openmeteo");
+    g_cfg.wind_priority[0]            = '\0';
     g_cfg.wind_lat          = 52.4656;  /* default: IJmuiden */
     g_cfg.wind_lon          = 4.5314;
     g_cfg.wind_interval_min = 15;
@@ -1197,6 +1377,26 @@ static int config_read(const char *path)
     g_cfg.web_enabled           = 0;
     g_cfg.web_port              = 80;
     g_cfg.web_password[0]       = '\0';
+    g_cfg.web_view_password[0]  = '\0';
+    g_cfg.session_timeout_min   = 60;
+    g_cfg.smtp_enabled          = 0;
+    g_cfg.smtp_port             = 587;
+    snprintf(g_cfg.smtp_security, sizeof(g_cfg.smtp_security), "starttls");
+    snprintf(g_cfg.smtp_from, sizeof(g_cfg.smtp_from), "%s", "");
+    g_cfg.smtp_ev_storm         = 1;
+    g_cfg.smtp_ev_fallback      = 1;
+    g_cfg.smtp_ev_rotor         = 1;
+    g_cfg.smtp_ev_start         = 0;
+    g_cfg.num_users             = 0;
+    g_cfg.perm_user_control      = 1;
+    g_cfg.perm_user_storm        = 0;
+    g_cfg.perm_mgr_storm_toggle  = 1;
+    g_cfg.perm_mgr_rotors        = 1;
+    g_cfg.perm_mgr_meteo         = 1;
+    g_cfg.perm_mgr_storm_cfg     = 1;
+    g_cfg.perm_mgr_storm_control = 1;
+    g_cfg.perm_mgr_logclear      = 1;
+    g_cfg.perm_mgr_power         = 0;
 
     char line[MAX_LINE];
     while (fgets(line, sizeof(line), f)) {
@@ -1220,6 +1420,7 @@ static int config_read(const char *path)
         /* logfile key ignored — path is fixed to LOG_FILE */
         else if (strcmp(key, "wind_enabled")        == 0) g_cfg.wind_enabled      = atoi(val);
         else if (strcmp(key, "wind_source")         == 0) snprintf(g_cfg.wind_source, sizeof(g_cfg.wind_source), "%s", val);
+        else if (strcmp(key, "wind_priority")       == 0) snprintf(g_cfg.wind_priority, sizeof(g_cfg.wind_priority), "%s", val);
         else if (strcmp(key, "wind_lat")            == 0) g_cfg.wind_lat          = atof(val);
         else if (strcmp(key, "wind_lon")            == 0) g_cfg.wind_lon          = atof(val);
         else if (strcmp(key, "wind_interval_min")   == 0) g_cfg.wind_interval_min = atoi(val);
@@ -1245,10 +1446,55 @@ static int config_read(const char *path)
         else if (strcmp(key, "web_enabled")   == 0) g_cfg.web_enabled   = atoi(val);
         else if (strcmp(key, "web_port")      == 0) g_cfg.web_port      = atoi(val);
         else if (strcmp(key, "web_password")  == 0) snprintf(g_cfg.web_password, sizeof(g_cfg.web_password), "%s", val);
+        else if (strcmp(key, "web_view_password") == 0) snprintf(g_cfg.web_view_password, sizeof(g_cfg.web_view_password), "%s", val);
+        else if (strcmp(key, "session_timeout_min") == 0) g_cfg.session_timeout_min = atoi(val);
+        else if (strcmp(key, "smtp_enabled")   == 0) g_cfg.smtp_enabled = atoi(val);
+        else if (strcmp(key, "smtp_host")      == 0) snprintf(g_cfg.smtp_host, sizeof(g_cfg.smtp_host), "%s", val);
+        else if (strcmp(key, "smtp_port")      == 0) g_cfg.smtp_port = atoi(val);
+        else if (strcmp(key, "smtp_security")  == 0) snprintf(g_cfg.smtp_security, sizeof(g_cfg.smtp_security), "%s", val);
+        else if (strcmp(key, "smtp_user")      == 0) snprintf(g_cfg.smtp_user, sizeof(g_cfg.smtp_user), "%s", val);
+        else if (strcmp(key, "smtp_pass")      == 0) snprintf(g_cfg.smtp_pass, sizeof(g_cfg.smtp_pass), "%s", val);
+        else if (strcmp(key, "smtp_from")      == 0) snprintf(g_cfg.smtp_from, sizeof(g_cfg.smtp_from), "%s", val);
+        else if (strcmp(key, "smtp_to")        == 0) snprintf(g_cfg.smtp_to, sizeof(g_cfg.smtp_to), "%s", val);
+        else if (strcmp(key, "web_base_url")   == 0) snprintf(g_cfg.web_base_url, sizeof(g_cfg.web_base_url), "%s", val);
+        else if (strcmp(key, "prop_enabled")   == 0) g_cfg.prop_enabled = atoi(val);
+        else if (strcmp(key, "prop_watts")     == 0) g_cfg.prop_watts   = atoi(val);
+        else if (strcmp(key, "prop_mode")      == 0) snprintf(g_cfg.prop_mode,   sizeof(g_cfg.prop_mode),   "%s", val);
+        else if (strcmp(key, "prop_server")    == 0) snprintf(g_cfg.prop_server, sizeof(g_cfg.prop_server), "%s", val);
+        else if (strcmp(key, "smtp_ev_storm")    == 0) g_cfg.smtp_ev_storm    = atoi(val);
+        else if (strcmp(key, "smtp_ev_fallback") == 0) g_cfg.smtp_ev_fallback = atoi(val);
+        else if (strcmp(key, "smtp_ev_rotor")    == 0) g_cfg.smtp_ev_rotor    = atoi(val);
+        else if (strcmp(key, "smtp_ev_start")    == 0) g_cfg.smtp_ev_start    = atoi(val);
+        else if (strcmp(key, "num_users") == 0) {
+            g_cfg.num_users = atoi(val);
+            if (g_cfg.num_users > MAX_WEB_USERS) g_cfg.num_users = MAX_WEB_USERS;
+        }
         else if (strcmp(key, "num_rotors") == 0) {
             g_cfg.num_rotors = atoi(val);
             if (g_cfg.num_rotors > MAX_ROTORS) g_cfg.num_rotors = MAX_ROTORS;
-        } else {
+        } else if (strncmp(key, "user", 4) == 0 && isdigit((unsigned char)key[4])) {
+            int idx = -1; char field[32];
+            if (sscanf(key, "user%d_%31s", &idx, field) == 2 &&
+                idx >= 0 && idx < MAX_WEB_USERS) {
+                if      (strcmp(field, "name") == 0) snprintf(g_cfg.users[idx].name, sizeof(g_cfg.users[idx].name), "%s", val);
+                else if (strcmp(field, "hash") == 0) snprintf(g_cfg.users[idx].hash, sizeof(g_cfg.users[idx].hash), "%s", val);
+                else if (strcmp(field, "role") == 0) g_cfg.users[idx].role = atoi(val);
+                else if (strcmp(field, "email") == 0) snprintf(g_cfg.users[idx].email, sizeof(g_cfg.users[idx].email), "%s", val);
+                else if (strcmp(field, "must_change") == 0) g_cfg.users[idx].must_change = atoi(val);
+            }
+        }
+        else if (strcmp(key, "perm_user_control")      == 0) g_cfg.perm_user_control      = atoi(val);
+        else if (strcmp(key, "perm_user_storm")        == 0) g_cfg.perm_user_storm        = atoi(val);
+        else if (strcmp(key, "perm_mgr_storm_toggle")  == 0) g_cfg.perm_mgr_storm_toggle  = atoi(val);
+        else if (strcmp(key, "perm_mgr_rotors")        == 0) g_cfg.perm_mgr_rotors        = atoi(val);
+        else if (strcmp(key, "perm_mgr_meteo")         == 0) g_cfg.perm_mgr_meteo         = atoi(val);
+        else if (strcmp(key, "perm_mgr_storm_cfg")     == 0) g_cfg.perm_mgr_storm_cfg     = atoi(val);
+        else if (strcmp(key, "perm_mgr_settings")      == 0)  /* legacy (pre-split) */
+            g_cfg.perm_mgr_rotors = g_cfg.perm_mgr_meteo = g_cfg.perm_mgr_storm_cfg = atoi(val);
+        else if (strcmp(key, "perm_mgr_storm_control") == 0) g_cfg.perm_mgr_storm_control = atoi(val);
+        else if (strcmp(key, "perm_mgr_logclear")      == 0) g_cfg.perm_mgr_logclear      = atoi(val);
+        else if (strcmp(key, "perm_mgr_power")         == 0) g_cfg.perm_mgr_power         = atoi(val);
+        else {
             int idx = -1; char field[64];
             if (sscanf(key, "rotor%d_%63s", &idx, field) == 2 &&
                 idx >= 0 && idx < MAX_ROTORS) {
@@ -1267,6 +1513,8 @@ static int config_read(const char *path)
                 else if (strcmp(field, "pos_lat")              == 0) c->pos_lat              = atof(val);
                 else if (strcmp(field, "pos_lon")              == 0) c->pos_lon              = atof(val);
                 else if (strcmp(field, "map_line_len_m")       == 0) c->map_line_len_m        = atof(val);
+                else if (strcmp(field, "prop_band")            == 0) snprintf(c->prop_band, sizeof(c->prop_band), "%s", val);
+                else if (strcmp(field, "bands")                == 0) snprintf(c->bands, sizeof(c->bands), "%s", val);
             }
         }
     }
@@ -2053,6 +2301,216 @@ static void sanitize_url(const char *src, char *dst, size_t sz)
     dst[j] = '\0';
 }
 
+/* ─── SMTP notifications ────────────────────────────────────────────────── */
+/* Fire-and-forget e-mail via curl's SMTP support. The message is written to
+ * a temp file and sent by a detached shell pipeline (which also deletes the
+ * file), so the calling thread never blocks on the mail server. */
+static void smtp_notify(const char *subject, const char *fmt, ...)
+{
+    if (!g_cfg.smtp_enabled || !g_cfg.smtp_host[0] || !g_cfg.smtp_to[0]) return;
+
+    const char *from = g_cfg.smtp_from[0] ? g_cfg.smtp_from : g_cfg.smtp_user;
+    if (!from[0]) return;
+
+    char body[1024];
+    va_list ap;
+    va_start(ap, fmt);
+    vsnprintf(body, sizeof(body), fmt, ap);
+    va_end(ap);
+
+    /* Plain text → HTML fragment (escape markup, newlines become <br>) */
+    char html[2304]; int hl = 0;
+    for (const char *p = body; *p && hl < (int)sizeof(html) - 8; p++) {
+        if      (*p == '\n') { memcpy(html+hl, "<br>",  4); hl += 4; }
+        else if (*p == '<')  { memcpy(html+hl, "&lt;",  4); hl += 4; }
+        else if (*p == '>')  { memcpy(html+hl, "&gt;",  4); hl += 4; }
+        else if (*p == '&')  { memcpy(html+hl, "&amp;", 5); hl += 5; }
+        else html[hl++] = *p;
+    }
+    html[hl] = '\0';
+
+    /* Dashboard link block when a public URL is configured (sanitised for
+     * use inside an HTML attribute) */
+    char url[160] = "";
+    if (g_cfg.web_base_url[0]) {
+        size_t n = 0;
+        for (const char *c = g_cfg.web_base_url; *c && n < sizeof(url) - 1; c++)
+            if (*c != '"' && *c != '<' && *c != '>' && *c != '\'')
+                url[n++] = *c;
+        url[n] = '\0';
+    }
+    char linkblk[1024] = "";
+    if (url[0])
+        snprintf(linkblk, sizeof(linkblk),
+            "<div style=\"margin:20px 0 4px\">"
+            "<a href=\"%s\" style=\"display:inline-block;background:#3498db;"
+            "color:#ffffff;text-decoration:none;padding:9px 22px;border-radius:6px;"
+            "font-size:13px;font-weight:bold\">Open dashboard</a></div>"
+            "<div style=\"font-size:12px;color:#5a6a80\">"
+            "Server: <a href=\"%s\" style=\"color:#3498db\">%s</a></div>",
+            url, url, url);
+
+    char path[] = "/tmp/n1mm_mail_XXXXXX";
+    int fd = mkstemp(path);
+    if (fd < 0) { logmsg("SMTP: mkstemp failed: %s", strerror(errno)); return; }
+    FILE *mf = fdopen(fd, "w");
+    if (!mf) { close(fd); unlink(path); return; }
+    time_t now = time(NULL);
+    char datebuf[64];
+    strftime(datebuf, sizeof(datebuf), "%a, %d %b %Y %H:%M:%S %z", localtime(&now));
+    fprintf(mf,
+        "From: N1MM Rotor Server <%s>\r\n"
+        "To: %s\r\n"
+        "Subject: %s\r\n"
+        "Date: %s\r\n"
+        "MIME-Version: 1.0\r\n"
+        "Content-Type: text/html; charset=utf-8\r\n\r\n"
+        "<!DOCTYPE html><html><body style=\"margin:0;padding:0;background:#f0f2f5;"
+        "font-family:'Segoe UI',Arial,sans-serif\">"
+        "<div style=\"max-width:560px;margin:24px auto;background:#ffffff;"
+        "border:1px solid #d0d8e8;border-radius:10px;overflow:hidden\">"
+        "<div style=\"background:#1a1a2e;padding:16px 24px\">"
+        "<span style=\"color:#ffffff;font-size:17px;font-weight:bold\">"
+        "&#128225; N1MM Rotor Server</span></div>"
+        "<div style=\"padding:22px 24px;color:#1a1a2e;font-size:14px;line-height:1.6\">"
+        "<h2 style=\"margin:0 0 12px;font-size:16px;color:#1a1a2e\">%s</h2>"
+        "<p style=\"margin:0\">%s</p>"
+        "%s"
+        "</div>"
+        "<div style=\"background:#f7f8fb;border-top:1px solid #e3e8f2;"
+        "padding:10px 24px;color:#5a6a80;font-size:11px\">"
+        "N1MM Rotor Server v" VERSION " &middot; PA5DJ &middot; 73!</div>"
+        "</div></body></html>\r\n",
+        from, g_cfg.smtp_to, subject, datebuf, subject, html, linkblk);
+    fclose(mf);
+
+    char safe_host[160], safe_user[128], safe_pass[128], safe_from[128];
+    sanitize_url(g_cfg.smtp_host, safe_host, sizeof(safe_host));
+    sanitize_url(g_cfg.smtp_user, safe_user, sizeof(safe_user));
+    sanitize_url(g_cfg.smtp_pass, safe_pass, sizeof(safe_pass));
+    sanitize_url(from,            safe_from, sizeof(safe_from));
+
+    const char *scheme = (strcmp(g_cfg.smtp_security, "ssl") == 0) ? "smtps" : "smtp";
+    const char *tlsopt = (strcmp(g_cfg.smtp_security, "starttls") == 0) ? " --ssl-reqd" : "";
+
+    /* One --mail-rcpt per comma-separated recipient */
+    char rcpts[512] = ""; int rl = 0;
+    {
+        char tobuf[192];
+        snprintf(tobuf, sizeof(tobuf), "%s", g_cfg.smtp_to);
+        for (char *tok = strtok(tobuf, ","); tok; tok = strtok(NULL, ",")) {
+            while (*tok == ' ') tok++;
+            if (!*tok) continue;
+            char safe_rcpt[128];
+            sanitize_url(tok, safe_rcpt, sizeof(safe_rcpt));
+            int w = snprintf(rcpts + rl, sizeof(rcpts) - rl,
+                             " --mail-rcpt '%s'", safe_rcpt);
+            if (w < 0 || rl + w >= (int)sizeof(rcpts)) break;
+            rl += w;
+        }
+    }
+
+    char auth[300] = "";
+    if (g_cfg.smtp_user[0])
+        snprintf(auth, sizeof(auth), " --user '%s:%s'", safe_user, safe_pass);
+
+    char cmd[2048];
+    int cl = snprintf(cmd, sizeof(cmd),
+             "( curl -s --max-time 20 --url '%s://%s:%d'%s%s --mail-from '%s'%s"
+             " --upload-file '%s'; rm -f '%s' ) >/dev/null 2>&1 &",
+             scheme, safe_host, g_cfg.smtp_port > 0 ? g_cfg.smtp_port : 587,
+             tlsopt, auth, safe_from, rcpts, path, path);
+    if (cl < 0 || cl >= (int)sizeof(cmd)) { unlink(path); return; }
+    if (system(cmd) == -1)
+        logmsg("SMTP: failed to spawn mail command");
+    else
+        logmsg("SMTP: notification queued — %s", subject);
+}
+
+/* Config key of a wind source — used in config, logs and the web UI */
+static const char *wind_src_key(WindSource s)
+{
+    switch (s) {
+    case WIND_SRC_YRNO:    return "yrno";
+    case WIND_SRC_OWM:     return "owm";
+    case WIND_SRC_WAPI:    return "wapi";
+    case WIND_SRC_SERIAL:  return "serial";
+    case WIND_SRC_UDP:     return "udp";
+    case WIND_SRC_ECOWITT: return "ecowitt";
+    default:               return "openmeteo";
+    }
+}
+
+/* Fetch + parse one internet wind source. Returns 0 on success. */
+static int wind_fetch_internet(WindSource s, double *dir, int *bft,
+                               double *gust_ms, WindData *extra)
+{
+    char url[640], curlcmd[760];
+    if (s == WIND_SRC_YRNO) {
+        snprintf(url, sizeof(url),
+                 "https://api.met.no/weatherapi/locationforecast/2.0/compact"
+                 "?lat=%.4f&lon=%.4f",
+                 g_cfg.wind_lat, g_cfg.wind_lon);
+        /* User-Agent is mandatory per api.met.no terms of service */
+        snprintf(curlcmd, sizeof(curlcmd),
+                 "curl -s --max-time 10"
+                 " -H 'User-Agent: N1MMRotorServer/" VERSION " https://www.ham4life.com'"
+                 " '%s' 2>/dev/null", url);
+    } else if (s == WIND_SRC_OWM) {
+        char safe_key[64];
+        sanitize_apikey(g_cfg.wind_owm_apikey, safe_key, sizeof(safe_key));
+        snprintf(url, sizeof(url),
+                 "https://api.openweathermap.org/data/2.5/weather"
+                 "?lat=%.4f&lon=%.4f&appid=%s&units=metric",
+                 g_cfg.wind_lat, g_cfg.wind_lon, safe_key);
+        snprintf(curlcmd, sizeof(curlcmd),
+                 "curl -s --max-time 10 '%s' 2>/dev/null", url);
+    } else if (s == WIND_SRC_WAPI) {
+        char safe_key[64];
+        sanitize_apikey(g_cfg.wind_wapi_apikey, safe_key, sizeof(safe_key));
+        snprintf(url, sizeof(url),
+                 "https://api.weatherapi.com/v1/current.json"
+                 "?key=%s&q=%.4f,%.4f",
+                 safe_key, g_cfg.wind_lat, g_cfg.wind_lon);
+        snprintf(curlcmd, sizeof(curlcmd),
+                 "curl -s --max-time 10 '%s' 2>/dev/null", url);
+    } else { /* WIND_SRC_OPENMETEO */
+        snprintf(url, sizeof(url),
+                 "https://api.open-meteo.com/v1/forecast"
+                 "?latitude=%.6f&longitude=%.6f"
+                 "&current=wind_speed_10m,wind_direction_10m,wind_gusts_10m"
+                 ",temperature_2m,relative_humidity_2m,pressure_msl"
+                 ",rain,uv_index,shortwave_radiation,apparent_temperature"
+                 "&wind_speed_unit=kmh",
+                 g_cfg.wind_lat, g_cfg.wind_lon);
+        snprintf(curlcmd, sizeof(curlcmd),
+                 "curl -s --max-time 10 '%s' 2>/dev/null", url);
+    }
+
+    FILE *fp = popen(curlcmd, "r");
+    if (!fp) {
+        logmsg("Wind (%s): popen(curl) failed: %s", wind_src_key(s), strerror(errno));
+        return -1;
+    }
+    char json[8192];
+    size_t len = fread(json, 1, sizeof(json) - 1, fp);
+    pclose(fp);
+    json[len] = '\0';
+    if (len == 0) {
+        logmsg("Wind (%s): curl returned no data (curl installed? network OK?)",
+               wind_src_key(s));
+        return -1;
+    }
+    int ok;
+    if      (s == WIND_SRC_YRNO) ok = wind_parse_json_yrno(json, dir, bft, gust_ms, extra);
+    else if (s == WIND_SRC_OWM)  ok = wind_parse_json_owm (json, dir, bft, gust_ms, extra);
+    else if (s == WIND_SRC_WAPI) ok = wind_parse_json_wapi(json, dir, bft, gust_ms, extra);
+    else                         ok = wind_parse_json     (json, dir, bft, gust_ms, extra);
+    if (ok != 0)
+        logmsg("Wind (%s): JSON parse failed. Response: %.300s", wind_src_key(s), json);
+    return ok;
+}
+
 static void *wind_thread(void *arg)
 {
     (void)arg;
@@ -2108,35 +2566,48 @@ static void *wind_thread(void *arg)
         ndsts = 1;
     }
 
-    WindSource wsrc = WIND_SRC_OPENMETEO;
-    if      (strcmp(g_cfg.wind_source, "yrno")        == 0) wsrc = WIND_SRC_YRNO;
-    else if (strcmp(g_cfg.wind_source, "owm")         == 0) wsrc = WIND_SRC_OWM;
-    else if (strcmp(g_cfg.wind_source, "wapi")        == 0) wsrc = WIND_SRC_WAPI;
-    else if (strcmp(g_cfg.wind_source, "serial")      == 0) wsrc = WIND_SRC_SERIAL;
-    else if (strcmp(g_cfg.wind_source, "udp")         == 0) wsrc = WIND_SRC_UDP;
-    else if (strcmp(g_cfg.wind_source, "ecowitt")     == 0) wsrc = WIND_SRC_ECOWITT;
+    /* ── Source priority list (highest first) ─────────────────────────────
+     * Parsed from wind_priority (CSV). The first source that delivers data
+     * is used; when it stops delivering, the next one takes over, and a
+     * higher-priority source that resumes wins back immediately. */
+    wind_priority_migrate();
+    WindSource prio[6];
+    int        nprio = 0;
+    {
+        char pbuf[128];
+        snprintf(pbuf, sizeof(pbuf), "%s", g_cfg.wind_priority);
+        for (char *tok = strtok(pbuf, ","); tok && nprio < 6; tok = strtok(NULL, ",")) {
+            while (*tok == ' ') tok++;
+            char *end = tok + strlen(tok) - 1;
+            while (end > tok && (*end == ' ' || *end == '\r' || *end == '\n')) *end-- = '\0';
+            WindSource s;
+            if      (strcmp(tok, "openmeteo") == 0) s = WIND_SRC_OPENMETEO;
+            else if (strcmp(tok, "yrno")      == 0) s = WIND_SRC_YRNO;
+            else if (strcmp(tok, "owm")       == 0) s = WIND_SRC_OWM;
+            else if (strcmp(tok, "wapi")      == 0) s = WIND_SRC_WAPI;
+            else if (strcmp(tok, "ecowitt")   == 0) s = WIND_SRC_ECOWITT;
+            else continue;   /* serial/udp: not implemented — skipped */
+            int dup = 0;
+            for (int i = 0; i < nprio; i++) if (prio[i] == s) dup = 1;
+            if (!dup) prio[nprio++] = s;
+        }
+    }
+    if (nprio == 0) { prio[0] = WIND_SRC_OPENMETEO; nprio = 1; }
 
-    logmsg("Wind monitor: source=%s lat=%.4f lon=%.4f  interval=%d min  port=%d",
-           g_cfg.wind_source, g_cfg.wind_lat, g_cfg.wind_lon,
+    int eco_idx = -1;            /* position of Ecowitt in the list, -1 = absent */
+    int has_internet = 0;
+    for (int i = 0; i < nprio; i++) {
+        if (prio[i] == WIND_SRC_ECOWITT) eco_idx = i;
+        else                              has_internet = 1;
+    }
+    int active = 0;              /* index into prio[] currently delivering data */
+
+    logmsg("Wind monitor: priority=%s lat=%.4f lon=%.4f  interval=%d min  port=%d",
+           g_cfg.wind_priority, g_cfg.wind_lat, g_cfg.wind_lon,
            g_cfg.wind_interval_min, WIND_BCAST_PORT);
 
-    /* Resolve fallback source for Ecowitt (if configured) */
-    WindSource fallback_wsrc = WIND_SRC_OPENMETEO; /* default fallback */
-    int has_fallback = (wsrc == WIND_SRC_ECOWITT && g_cfg.wind_ecowitt_fallback[0] != '\0');
-    if (has_fallback) {
-        if      (strcmp(g_cfg.wind_ecowitt_fallback, "yrno") == 0) fallback_wsrc = WIND_SRC_YRNO;
-        else if (strcmp(g_cfg.wind_ecowitt_fallback, "owm")  == 0) fallback_wsrc = WIND_SRC_OWM;
-        else if (strcmp(g_cfg.wind_ecowitt_fallback, "wapi") == 0) fallback_wsrc = WIND_SRC_WAPI;
-        else                                                         fallback_wsrc = WIND_SRC_OPENMETEO;
-        logmsg("Wind Ecowitt: fallback configured → %s (timeout %d min)",
-               g_cfg.wind_ecowitt_fallback, g_cfg.wind_ecowitt_fallback_min);
-    }
-    int fallback_active = 0; /* local shadow of g_wind_fallback_active */
-    long long next_fallback_fetch = 0; /* fetch fallback immediately if/when activated */
-
     /* Warn early if curl is missing — avoids a cryptic "parse failed" later */
-    if (wsrc == WIND_SRC_OPENMETEO || wsrc == WIND_SRC_YRNO ||
-        wsrc == WIND_SRC_OWM       || wsrc == WIND_SRC_WAPI || has_fallback) {
+    if (has_internet) {
         if (access("/usr/bin/curl", X_OK) != 0 &&
             access("/usr/local/bin/curl", X_OK) != 0)
             logmsg("Wind: WARNING — 'curl' not found. Install with: sudo apt install curl");
@@ -2154,9 +2625,11 @@ static void *wind_thread(void *arg)
     time_t    last_fetch_time = 0;    /* Unix time of last successful data fetch */
     time_t    wind_thread_start = time(NULL); /* for fallback timeout from server start */
 
-    /* HTTP server socket for Ecowitt push source */
+    /* HTTP server socket for Ecowitt push source — listens whenever Ecowitt
+     * is anywhere in the priority list, so a lower-priority Ecowitt can take
+     * over and a higher-priority one can win back. */
     int http_srv_fd = -1;
-    if (wsrc == WIND_SRC_ECOWITT) {
+    if (eco_idx >= 0) {
         int hport = g_cfg.wind_ecowitt_port;
         http_srv_fd = socket(AF_INET, SOCK_STREAM, 0);
         if (http_srv_fd >= 0) {
@@ -2182,233 +2655,89 @@ static void *wind_thread(void *arg)
     while (g_running) {
         long long t = now_ms();
 
-        /* ── Ecowitt fallback state machine ──────────────────────────────── */
-        if (has_fallback) {
+        /* ── Active push source gone silent? Walk the list right away ────── */
+        if (prio[active] == WIND_SRC_ECOWITT) {
             time_t now_t = time(NULL);
-            long   timeout_sec = (long)g_cfg.wind_ecowitt_fallback_min * 60;
-            if (!fallback_active) {
-                /* Reference point: last push time, or server start if no push yet */
-                time_t ref = (g_last_ecowitt_rx > 0) ? g_last_ecowitt_rx : wind_thread_start;
-                /* Diagnostic: log state every 60 s while waiting for fallback */
-                {
-                    static time_t last_diag = 0;
-                    if (now_t - last_diag >= 60) {
-                        last_diag = now_t;
-                        logmsg("Wind Ecowitt fallback: elapsed=%lds timeout=%lds "
-                               "last_rx=%s active=0",
-                               (long)(now_t - ref), timeout_sec,
-                               g_last_ecowitt_rx > 0 ? "yes" : "never");
-                    }
-                }
-                if ((now_t - ref) > timeout_sec) {
-                    fallback_active = 1;
-                    g_wind_fallback_active = 1;
-                    next_fallback_fetch = 0; /* fetch fallback immediately */
-                    logmsg("Wind Ecowitt: no data for %ld min — activating fallback (%s)",
-                           (now_t - ref) / 60,
-                           g_cfg.wind_ecowitt_fallback);
-                    gui_send_all("ECOWITT_FALLBACK @ 1\n");
-                }
-            } else {
-                /* Return to primary if Ecowitt push was received recently */
-                if (g_last_ecowitt_rx > 0 &&
-                    (now_t - g_last_ecowitt_rx) <= timeout_sec) {
-                    fallback_active = 0;
-                    g_wind_fallback_active = 0;
-                    logmsg("Wind Ecowitt: data resumed — deactivating fallback");
-                    gui_send_all("ECOWITT_FALLBACK @ 0\n");
-                }
-            }
+            long   timeout_sec = (long)(g_cfg.wind_ecowitt_fallback_min > 0
+                                        ? g_cfg.wind_ecowitt_fallback_min : 5) * 60;
+            time_t ref = (g_last_ecowitt_rx > 0) ? g_last_ecowitt_rx : wind_thread_start;
+            if ((now_t - ref) > timeout_sec && nprio > 1 && t + 10000 < next_fetch)
+                next_fetch = t;  /* trigger the source walk below immediately */
         }
 
-        /* ── Fallback internet fetch (only when fallback is active) ─────── */
-        if (fallback_active && t >= next_fallback_fetch) {
-            char url[640], curlcmd[760];
-            if (fallback_wsrc == WIND_SRC_YRNO) {
-                snprintf(url, sizeof(url),
-                         "https://api.met.no/weatherapi/locationforecast/2.0/compact"
-                         "?lat=%.4f&lon=%.4f",
-                         g_cfg.wind_lat, g_cfg.wind_lon);
-                snprintf(curlcmd, sizeof(curlcmd),
-                         "curl -s --max-time 10"
-                         " -H 'User-Agent: N1MMRotorServer/" VERSION " https://pd5dj.nl'"
-                         " '%s' 2>/dev/null", url);
-            } else if (fallback_wsrc == WIND_SRC_OWM) {
-                char safe_key[64];
-                sanitize_apikey(g_cfg.wind_owm_apikey, safe_key, sizeof(safe_key));
-                snprintf(url, sizeof(url),
-                         "https://api.openweathermap.org/data/2.5/weather"
-                         "?lat=%.4f&lon=%.4f&appid=%s&units=metric",
-                         g_cfg.wind_lat, g_cfg.wind_lon, safe_key);
-                snprintf(curlcmd, sizeof(curlcmd),
-                         "curl -s --max-time 10 '%s' 2>/dev/null", url);
-            } else if (fallback_wsrc == WIND_SRC_WAPI) {
-                char safe_key[64];
-                sanitize_apikey(g_cfg.wind_wapi_apikey, safe_key, sizeof(safe_key));
-                snprintf(url, sizeof(url),
-                         "https://api.weatherapi.com/v1/current.json"
-                         "?key=%s&q=%.4f,%.4f",
-                         safe_key, g_cfg.wind_lat, g_cfg.wind_lon);
-                snprintf(curlcmd, sizeof(curlcmd),
-                         "curl -s --max-time 10 '%s' 2>/dev/null", url);
-            } else { /* WIND_SRC_OPENMETEO */
-                snprintf(url, sizeof(url),
-                         "https://api.open-meteo.com/v1/forecast"
-                         "?latitude=%.6f&longitude=%.6f"
-                         "&current=wind_speed_10m,wind_direction_10m,wind_gusts_10m"
-                         "&wind_speed_unit=kmh",
-                         g_cfg.wind_lat, g_cfg.wind_lon);
-                snprintf(curlcmd, sizeof(curlcmd),
-                         "curl -s --max-time 10 '%s' 2>/dev/null", url);
-            }
-            logmsg("Wind fallback: fetching %s (lat=%.4f lon=%.4f)",
-                   g_cfg.wind_ecowitt_fallback, g_cfg.wind_lat, g_cfg.wind_lon);
-            FILE *fp = popen(curlcmd, "r");
-            if (fp) {
-                char json[4096] = "";
-                size_t nr = fread(json, 1, sizeof(json) - 1, fp);
-                pclose(fp);
-                json[nr] = '\0';
-                if (nr > 0) {
-                    double dir = 0, gust_ms = 0; int bft = 0;
-                    WindData fextra; wind_data_init(&fextra);
-                    int ok = 0;
-                    if      (fallback_wsrc == WIND_SRC_YRNO) ok = wind_parse_json_yrno(json, &dir, &bft, &gust_ms, &fextra);
-                    else if (fallback_wsrc == WIND_SRC_OWM)  ok = wind_parse_json_owm (json, &dir, &bft, &gust_ms, &fextra);
-                    else if (fallback_wsrc == WIND_SRC_WAPI) ok = wind_parse_json_wapi(json, &dir, &bft, &gust_ms, &fextra);
-                    else                                      ok = wind_parse_json     (json, &dir, &bft, &gust_ms, &fextra);
-                    if (ok == 0) {  /* 0 = success, -1 = failure */
-                        last_dir        = dir;
-                        last_bft        = bft;
-                        last_gust       = gust_ms;
-                        last_fetch_time = time(NULL);
-                        pthread_mutex_lock(&g_wind_lock);
-                        g_wind.direction_deg = dir;
-                        wind_dir_push(dir);
-                        g_wind.force_bft     = bft;
-                        g_wind.gust_ms       = gust_ms;
-                        g_wind.has_data      = 1;
-                        g_wind.temp_c        = fextra.temp_c;
-                        g_wind.humidity_pct  = fextra.humidity_pct;
-                        g_wind.baro_hpa      = fextra.baro_hpa;
-                        g_wind.precip_mm     = fextra.precip_mm;
-                        g_wind.uv_index      = fextra.uv_index;
-                        g_wind.solar_wm2     = fextra.solar_wm2;
-                        g_wind.feels_like_c  = fextra.feels_like_c;
-                        pthread_mutex_unlock(&g_wind_lock);
-                        next_rebcast = 0;
-                        logmsg("Wind fallback (%s): dir=%.0f\302\260 bft=%d gust=%.1f m/s",
-                               g_cfg.wind_ecowitt_fallback, dir, bft, gust_ms);
-                    } else {
-                        logmsg("Wind fallback: JSON parse failed. Response: %.300s", json);
-                    }
-                } else {
-                    logmsg("Wind fallback: curl returned no data (network OK? curl installed?)");
-                }
-            } else {
-                logmsg("Wind fallback: popen(curl) failed: %s", strerror(errno));
-            }
-            next_fallback_fetch = t + interval_ms;
-        }
-
-        /* ── Fetch new data ───────────────────────────────────────────────── */
+        /* ── Source walk: try sources in priority order ────────────────────
+         * The first source that delivers wins. A push source (Ecowitt)
+         * counts as alive when data arrived within the fallback timeout;
+         * internet sources are fetched here. Promotion back to Ecowitt
+         * happens instantly in the push handler below. */
         if (t >= next_fetch) {
-            if (wsrc == WIND_SRC_OPENMETEO || wsrc == WIND_SRC_YRNO ||
-                wsrc == WIND_SRC_OWM       || wsrc == WIND_SRC_WAPI) {
-                char url[640];
-                char curlcmd[760];
-                if (wsrc == WIND_SRC_YRNO) {
-                    snprintf(url, sizeof(url),
-                             "https://api.met.no/weatherapi/locationforecast/2.0/compact"
-                             "?lat=%.4f&lon=%.4f",
-                             g_cfg.wind_lat, g_cfg.wind_lon);
-                    /* User-Agent is mandatory per api.met.no terms of service */
-                    snprintf(curlcmd, sizeof(curlcmd),
-                             "curl -s --max-time 10"
-                             " -H 'User-Agent: N1MMRotorServer/2.5 https://github.com/pd5dj'"
-                             " '%s' 2>/dev/null", url);
-                } else if (wsrc == WIND_SRC_OWM) {
-                    char safe_key[64];
-                    sanitize_apikey(g_cfg.wind_owm_apikey, safe_key, sizeof(safe_key));
-                    snprintf(url, sizeof(url),
-                             "https://api.openweathermap.org/data/2.5/weather"
-                             "?lat=%.4f&lon=%.4f&appid=%s&units=metric",
-                             g_cfg.wind_lat, g_cfg.wind_lon, safe_key);
-                    snprintf(curlcmd, sizeof(curlcmd),
-                             "curl -s --max-time 10 '%s' 2>/dev/null", url);
-                } else if (wsrc == WIND_SRC_WAPI) {
-                    char safe_key[64];
-                    sanitize_apikey(g_cfg.wind_wapi_apikey, safe_key, sizeof(safe_key));
-                    snprintf(url, sizeof(url),
-                             "https://api.weatherapi.com/v1/current.json"
-                             "?key=%s&q=%.4f,%.4f",
-                             safe_key, g_cfg.wind_lat, g_cfg.wind_lon);
-                    snprintf(curlcmd, sizeof(curlcmd),
-                             "curl -s --max-time 10 '%s' 2>/dev/null", url);
-                } else {
-                    snprintf(url, sizeof(url),
-                             "https://api.open-meteo.com/v1/forecast"
-                             "?latitude=%.6f&longitude=%.6f"
-                             "&current=wind_speed_10m,wind_direction_10m,wind_gusts_10m"
-                             ",temperature_2m,relative_humidity_2m,pressure_msl"
-                             ",rain,uv_index,shortwave_radiation,apparent_temperature"
-                             "&wind_speed_unit=kmh",
-                             g_cfg.wind_lat, g_cfg.wind_lon);
-                    snprintf(curlcmd, sizeof(curlcmd),
-                             "curl -s --max-time 10 '%s' 2>/dev/null", url);
+            time_t now_t = time(NULL);
+            long   timeout_sec = (long)(g_cfg.wind_ecowitt_fallback_min > 0
+                                        ? g_cfg.wind_ecowitt_fallback_min : 5) * 60;
+            int got = -1;  /* index of the source that delivered, -1 = none */
+            for (int i = 0; i < nprio && got < 0; i++) {
+                if (prio[i] == WIND_SRC_ECOWITT) {
+                    /* Alive when a push arrived within the timeout window
+                     * (grace period from thread start before the first push) */
+                    time_t ref = (g_last_ecowitt_rx > 0) ? g_last_ecowitt_rx
+                                                         : wind_thread_start;
+                    if ((now_t - ref) <= timeout_sec) got = i;
+                    continue;
                 }
-
-                FILE *fp = popen(curlcmd, "r");
-                if (fp) {
-                    char json[8192];
-                    size_t len = fread(json, 1, sizeof(json) - 1, fp);
-                    pclose(fp);
-                    json[len] = '\0';
-
-                    if (len == 0) {
-                        logmsg("Wind: curl returned no data (curl installed? network OK? check: which curl)");
-                    } else {
-                        double dir; int bft; double gust_ms;
-                        WindData extra; wind_data_init(&extra);
-                        int ok;
-                        if      (wsrc == WIND_SRC_YRNO) ok = wind_parse_json_yrno(json, &dir, &bft, &gust_ms, &extra);
-                        else if (wsrc == WIND_SRC_OWM)  ok = wind_parse_json_owm (json, &dir, &bft, &gust_ms, &extra);
-                        else if (wsrc == WIND_SRC_WAPI) ok = wind_parse_json_wapi(json, &dir, &bft, &gust_ms, &extra);
-                        else                            ok = wind_parse_json     (json, &dir, &bft, &gust_ms, &extra);
-                        if (ok == 0) {
-                            last_dir        = dir;
-                            last_bft        = bft;
-                            last_gust       = gust_ms;
-                            last_fetch_time = time(NULL);
-                            pthread_mutex_lock(&g_wind_lock);
-                            g_wind.direction_deg = dir;
-                            wind_dir_push(dir);
-                            g_wind.force_bft     = bft;
-                            g_wind.gust_ms       = gust_ms;
-                            g_wind.has_data      = 1;
-                            g_wind.temp_c        = extra.temp_c;
-                            g_wind.humidity_pct  = extra.humidity_pct;
-                            g_wind.baro_hpa      = extra.baro_hpa;
-                            g_wind.precip_mm     = extra.precip_mm;
-                            g_wind.uv_index      = extra.uv_index;
-                            g_wind.solar_wm2     = extra.solar_wm2;
-                            g_wind.feels_like_c  = extra.feels_like_c;
-                            pthread_mutex_unlock(&g_wind_lock);
-                            next_rebcast = 0; /* broadcast immediately after fetch */
-                            logmsg("Wind: dir=%.0f\302\260 bft=%d gust=%.1f m/s temp=%.1f\302\260C — fetched",
-                                   dir, bft, gust_ms,
-                                   JISNAN(extra.temp_c) ? -999.0 : extra.temp_c);
-                        } else {
-                            logmsg("Wind: JSON parse failed (unexpected response format)");
-                        }
-                    }
-                } else {
-                    logmsg("Wind: popen(curl) failed: %s", strerror(errno));
+                /* Internet source — fetch it now */
+                double dir = 0, gust_ms = 0; int bft = 0;
+                WindData extra; wind_data_init(&extra);
+                if (wind_fetch_internet(prio[i], &dir, &bft, &gust_ms, &extra) == 0) {
+                    got = i;
+                    last_dir        = dir;
+                    last_bft        = bft;
+                    last_gust       = gust_ms;
+                    last_fetch_time = time(NULL);
+                    pthread_mutex_lock(&g_wind_lock);
+                    g_wind.direction_deg = dir;
+                    wind_dir_push(dir);
+                    g_wind.force_bft     = bft;
+                    g_wind.gust_ms       = gust_ms;
+                    g_wind.has_data      = 1;
+                    g_wind.temp_c        = extra.temp_c;
+                    g_wind.humidity_pct  = extra.humidity_pct;
+                    g_wind.baro_hpa      = extra.baro_hpa;
+                    g_wind.precip_mm     = extra.precip_mm;
+                    g_wind.uv_index      = extra.uv_index;
+                    g_wind.solar_wm2     = extra.solar_wm2;
+                    g_wind.feels_like_c  = extra.feels_like_c;
+                    pthread_mutex_unlock(&g_wind_lock);
+                    next_rebcast = 0; /* broadcast immediately after fetch */
+                    logmsg("Wind (%s, prio %d): dir=%.0f\302\260 bft=%d gust=%.1f m/s "
+                           "temp=%.1f\302\260C — fetched",
+                           wind_src_key(prio[i]), i + 1, dir, bft, gust_ms,
+                           JISNAN(extra.temp_c) ? -999.0 : extra.temp_c);
+                } else if (i + 1 < nprio) {
+                    logmsg("Wind: source '%s' (prio %d) failed — trying next",
+                           wind_src_key(prio[i]), i + 1);
                 }
             }
-
-            /* No data yet (network not up at boot?) — retry sooner */
-            next_fetch = now_ms() + (last_fetch_time == 0 ? 10000LL : interval_ms);
+            if (got >= 0 && got != active) {
+                logmsg("Wind: active source \342\206\222 '%s' (prio %d)%s",
+                       wind_src_key(prio[got]), got + 1,
+                       got > 0 ? " \342\200\224 fallback" : "");
+                active = got;
+                char fbmsg[48];
+                snprintf(fbmsg, sizeof(fbmsg), "ECOWITT_FALLBACK @ %d\n", active);
+                gui_send_all(fbmsg);
+                if (g_cfg.smtp_ev_fallback)
+                    smtp_notify("Wind source switched",
+                                "Active wind source is now '%s' (priority %d)%s.",
+                                wind_src_key(prio[got]), got + 1,
+                                got > 0 ? " - fallback" : " - primary restored");
+            }
+            g_wind_fallback_active = active;
+            /* Next walk: fast liveness re-check while on a push source,
+             * normal interval after an internet fetch, quick retry when
+             * nothing delivered at all. */
+            if      (got < 0)                       next_fetch = now_ms() + 10000LL;
+            else if (prio[got] == WIND_SRC_ECOWITT) next_fetch = now_ms() + 60000LL;
+            else                                    next_fetch = now_ms() + interval_ms;
         }
 
         /* ── Immediate broadcast requested (WIND? or storm state change) ─── */
@@ -2491,7 +2820,7 @@ static void *wind_thread(void *arg)
                         double h_dir = 0, h_speed = 0, h_gust = 0;
                         int    h_ok  = 0;
 
-                        if (wsrc == WIND_SRC_ECOWITT) {
+                        if (eco_idx >= 0) {
                             /* POST body is after the blank line \r\n\r\n */
                             char *body = strstr(req, "\r\n\r\n");
                             if (body) {
@@ -2542,6 +2871,13 @@ static void *wind_thread(void *arg)
                                 logmsg("Wind Ecowitt: POST received — no HTTP body");
                             }
                         }
+                        /* Push from an Ecowitt that ranks below the currently
+                         * active source: record liveness only, keep the data
+                         * of the higher-priority source. */
+                        if (h_ok && eco_idx > active) {
+                            g_last_ecowitt_rx = time(NULL);
+                            h_ok = 0;
+                        }
                         if (h_ok) {
                             /* Apply wind force correction (100% = no change) */
                             if (g_cfg.wind_ecowitt_correction != 100 && g_cfg.wind_ecowitt_correction > 0) {
@@ -2579,6 +2915,22 @@ static void *wind_thread(void *arg)
                             next_rebcast = 0;
                             logmsg("Wind: dir=%.0f\302\260 bft=%d gust=%.1f m/s — Ecowitt push",
                                    h_dir, bft, h_gust);
+                            /* Ecowitt delivering again — promote it instantly */
+                            if (active != eco_idx) {
+                                logmsg("Wind: active source \342\206\222 'ecowitt' (prio %d)",
+                                       eco_idx + 1);
+                                active = eco_idx;
+                                g_wind_fallback_active = active;
+                                char fbmsg[48];
+                                snprintf(fbmsg, sizeof(fbmsg),
+                                         "ECOWITT_FALLBACK @ %d\n", active);
+                                gui_send_all(fbmsg);
+                                if (g_cfg.smtp_ev_fallback)
+                                    smtp_notify("Wind source switched",
+                                                "Active wind source is now 'ecowitt' "
+                                                "(priority %d) - station resumed.",
+                                                eco_idx + 1);
+                            }
                         }
                     }
                     /* Send minimal HTTP 200 response, then close client socket */
@@ -2591,7 +2943,7 @@ static void *wind_thread(void *arg)
                      * eco_body still points into req[] which is still in scope. */
                     {
                         int do_fwd;
-                        do_fwd = (wsrc == WIND_SRC_ECOWITT) && (eco_body != NULL);
+                        do_fwd = (eco_idx >= 0) && (eco_body != NULL);
                         if (do_fwd) do_fwd = passkey_ok;
                         if (do_fwd) do_fwd = (g_cfg.wind_ecowitt_fwd_host[0] != '\0' &&
                                                g_cfg.wind_ecowitt_fwd_port > 0);
@@ -2606,7 +2958,8 @@ static void *wind_thread(void *arg)
                             const char *fwd_scheme =
                                 (g_cfg.wind_ecowitt_fwd_port == 443) ? "https" : "http";
                             char url[512];
-                            snprintf(url, sizeof(url), "%s://%s:%d%s",
+                            /* precision caps keep gcc's truncation check happy */
+                            snprintf(url, sizeof(url), "%.8s://%.200s:%d%.200s",
                                      fwd_scheme, fwd_host,
                                      g_cfg.wind_ecowitt_fwd_port,
                                      fwd_path);
@@ -2711,11 +3064,32 @@ static void *storm_thread(void *arg)
            g_cfg.storm_threshold_bft, g_cfg.storm_sustain_min,
            g_cfg.storm_release_min,   g_cfg.storm_interval_min);
 
+    int mail_last_corr = g_storm_correcting;
+
     while (g_running) {
         usleep(5000000); /* 5 s tick */
         if (!g_running) break;
 
         long long now = now_ms();
+
+        /* ── SMTP: mail on storm-correction transitions (any trigger path) ── */
+        if (g_storm_correcting != mail_last_corr) {
+            mail_last_corr = g_storm_correcting;
+            if (g_cfg.smtp_ev_storm) {
+                pthread_mutex_lock(&g_wind_lock);
+                double wdir = g_wind.direction_deg;
+                int    wbft = g_wind.force_bft;
+                pthread_mutex_unlock(&g_wind_lock);
+                smtp_notify(mail_last_corr ? "Storm correction ACTIVATED"
+                                           : "Storm correction released",
+                            "Wind: %d Bft from %.0f deg (threshold %d Bft).\n%s",
+                            wbft, wdir, g_cfg.storm_threshold_bft,
+                            mail_last_corr
+                              ? "Storm-enabled rotors are being parked; manual "
+                                "rotor control is restricted."
+                              : "Normal operation resumed.");
+            }
+        }
 
         /* ── Feature off (button = green): reset timers, ensure no correction ── */
         if (!g_storm_active) {
@@ -2936,7 +3310,8 @@ static void *gui_server_thread(void *arg)
             if      (strncmp(buf, "STORM ON",  8) == 0) {
                 g_storm_active      = 1;
                 g_cfg.storm_enabled = 1;
-                config_write(g_config_path);
+                config_patch_key(g_config_path, "storm_enabled",
+                                 g_cfg.storm_enabled ? "1" : "0");
                 g_wind_bcast_now    = 1;
                 logmsg("Storm mode ACTIVATED (GUI)");
             } else if (strncmp(buf, "STORM OFF", 9) == 0) {
@@ -2945,7 +3320,8 @@ static void *gui_server_thread(void *arg)
                 g_cfg.storm_enabled = 0;
                 for (int j = 0; j < g_num_rotors; j++)
                     g_rotors[j].storm_active = 0;
-                config_write(g_config_path);
+                config_patch_key(g_config_path, "storm_enabled",
+                                 g_cfg.storm_enabled ? "1" : "0");
                 g_wind_bcast_now    = 1;
                 logmsg("Storm mode DEACTIVATED (GUI)");
             } else if (strncmp(buf, "STORM FORCE", 11) == 0) {
@@ -2955,7 +3331,8 @@ static void *gui_server_thread(void *arg)
                 for (int j = 0; j < g_num_rotors; j++)
                     g_rotors[j].storm_active = g_cfg.rotors[j].storm_enabled;
                 storm_apply_goto();
-                config_write(g_config_path);
+                config_patch_key(g_config_path, "storm_enabled",
+                                 g_cfg.storm_enabled ? "1" : "0");
                 g_wind_bcast_now    = 1;
                 logmsg("Storm correction FORCED (web — bypass sustain)");
             } else if (strncmp(buf, "WIND?", 5) == 0) {
@@ -3010,7 +3387,11 @@ static int cmd_run(const char *config_path)
                 LOG_FILE, strerror(errno));
     }
 
-    logmsg("N1MM Rotor Server v%s starting — built by PD5DJ", VERSION);
+    logmsg("N1MM Rotor Server v%s starting — built by PA5DJ", VERSION);
+    if (g_cfg.smtp_ev_start)
+        smtp_notify("N1MM Rotor Server started",
+                    "Server v" VERSION " started (%d rotor(s) configured).",
+                    g_cfg.num_rotors);
     logmsg("Config: %s | %d rotor(s)", config_path, g_cfg.num_rotors);
     if (g_cfg.num_rotors == 0)
         logmsg("WARNING: no rotors configured — server will run but do nothing");
@@ -3158,7 +3539,7 @@ int main(int argc, char *argv[])
             do_delete = 1;
             if (i + 1 < argc) delete_name = argv[++i];
         } else if (strcmp(argv[i], "--version") == 0 || strcmp(argv[i], "--ver") == 0) {
-            printf("n1mm_rotor_server v%s — built by PD5DJ\n", VERSION);
+            printf("n1mm_rotor_server v%s — built by PA5DJ\n", VERSION);
             return 0;
         } else if (strcmp(argv[i], "--help") == 0 || strcmp(argv[i], "-h") == 0) {
             printf("Usage:\n");

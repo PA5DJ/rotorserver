@@ -13,6 +13,8 @@ The N1MM Rotor Server runs on a Raspberry Pi and controls your antenna rotors fr
 
 ---
 
+> **Easiest way:** flash the ready-made [Raspberry Pi image](../../IMAGE/README.md) and follow the setup wizard in your browser. The steps below are for installing on an existing Raspberry Pi OS.
+
 ## Preparing the Raspberry Pi
 
 This chapter covers everything you need to do before installing the N1MM Rotor Server: flashing the OS, assigning a fixed IP address, and setting up remote desktop access (VNC) — all without needing a monitor.

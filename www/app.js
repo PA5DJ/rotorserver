@@ -13,13 +13,17 @@ const ICO_LOGIN    = `<svg viewBox="0 0 18 18" width="14" height="14" fill="none
 const ICO_LOGOUT   = `<svg viewBox="0 0 18 18" width="14" height="14" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round"><path d="M11 3h3a1 1 0 0 1 1 1v10a1 1 0 0 1-1 1h-3"/><polyline points="7,13 3,9 7,5"/><line x1="3" y1="9" x2="12" y2="9"/></svg>`;
 const ICO_REBOOT   = `<svg viewBox="0 0 18 18" width="14" height="14" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round"><path d="M13.5 4.5A7 7 0 1 1 5 5.5"/><polyline points="5,2 5,6 9,6"/></svg>`;
 const ICO_SHUTDOWN = ICO_POWER;
-const ICO_GEAR     = `<svg viewBox="0 0 18 18" width="15" height="15" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"><path d="M13.5 2a3 3 0 0 0-2.1 5.1L3.1 15.4a1 1 0 0 0 1.4 1.4l8.3-8.3A3 3 0 1 0 13.5 2z"/><circle cx="13.5" cy="4.5" r=".8" fill="currentColor" stroke="none"/></svg>`;
+const ICO_RESTART  = `<svg viewBox="0 0 18 18" width="14" height="14" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round"><path d="M4.5 13.5A7 7 0 1 0 13 12.5"/><polyline points="13,16 13,12 9,12"/></svg>`;
+const ICO_USER     = `<svg viewBox="0 0 18 18" width="14" height="14" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round"><circle cx="9" cy="5.8" r="3"/><path d="M3.2 15.5a5.8 5.8 0 0 1 11.6 0"/></svg>`;
+const ICO_GEAR     = `<svg viewBox="0 0 24 24" width="15" height="15" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="3"/><path d="M19.4 15a1.65 1.65 0 0 0 .33 1.82l.06.06a2 2 0 0 1 0 2.83 2 2 0 0 1-2.83 0l-.06-.06a1.65 1.65 0 0 0-1.82-.33 1.65 1.65 0 0 0-1 1.51V21a2 2 0 0 1-2 2 2 2 0 0 1-2-2v-.09A1.65 1.65 0 0 0 9 19.4a1.65 1.65 0 0 0-1.82.33l-.06.06a2 2 0 0 1-2.83 0 2 2 0 0 1 0-2.83l.06-.06a1.65 1.65 0 0 0 .33-1.82 1.65 1.65 0 0 0-1.51-1H3a2 2 0 0 1-2-2 2 2 0 0 1 2-2h.09A1.65 1.65 0 0 0 4.6 9a1.65 1.65 0 0 0-.33-1.82l-.06-.06a2 2 0 0 1 0-2.83 2 2 0 0 1 2.83 0l.06.06a1.65 1.65 0 0 0 1.82.33H9a1.65 1.65 0 0 0 1-1.51V3a2 2 0 0 1 2-2 2 2 0 0 1 2 2v.09a1.65 1.65 0 0 0 1 1.51 1.65 1.65 0 0 0 1.82-.33l.06-.06a2 2 0 0 1 2.83 0 2 2 0 0 1 0 2.83l-.06.06a1.65 1.65 0 0 0-.33 1.82V9a1.65 1.65 0 0 0 1.51 1H21a2 2 0 0 1 2 2 2 2 0 0 1-2 2h-.09a1.65 1.65 0 0 0-1.51 1z"/></svg>`;
 const ICO_CLOSE    = `<svg viewBox="0 0 18 18" width="14" height="14" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><line x1="3" y1="3" x2="15" y2="15"/><line x1="15" y1="3" x2="3" y2="15"/></svg>`;
+const ICO_EXPAND   = `<svg viewBox="0 0 18 18" width="14" height="14" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><polyline points="11,3 15,3 15,7"/><line x1="15" y1="3" x2="10.5" y2="7.5"/><polyline points="7,15 3,15 3,11"/><line x1="3" y1="15" x2="7.5" y2="10.5"/></svg>`;
 const ICO_WARN     = `<svg viewBox="0 0 18 18" width="13" height="13" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round"><path d="M9 2L1 16h16L9 2z"/><line x1="9" y1="8" x2="9" y2="11"/><circle cx="9" cy="13.5" r=".6" fill="currentColor" stroke="none"/></svg>`;
 const ICO_STORM    = `<svg viewBox="0 0 18 18" width="13" height="13" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round"><polyline points="11,2 7,9 10,9 7,16"/><path d="M4 6a5 5 0 0 0 0 6"/><path d="M14 6a5 5 0 0 1 0 6"/></svg>`;
 const ICO_ANTENNA  = `<svg viewBox="0 0 18 18" width="22" height="22" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round"><line x1="9" y1="9" x2="9" y2="16"/><path d="M5 13a6 6 0 0 1 0-8"/><path d="M13 13a6 6 0 0 0 0-8"/><path d="M3 15a9 9 0 0 1 0-12"/><path d="M15 15a9 9 0 0 0 0-12"/><circle cx="9" cy="9" r="1.2" fill="currentColor" stroke="none"/></svg>`;
 const ICO_CHART    = `<svg viewBox="0 0 18 18" width="13" height="13" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><polyline points="2,14 5,9 8,11 12,5 16,8"/><line x1="2" y1="16" x2="16" y2="16"/></svg>`;
-const ICO_TERMINAL = `<svg viewBox="0 0 18 18" width="15" height="15" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"><rect x="2" y="3" width="14" height="12" rx="2"/><polyline points="5,7 7,9 5,11"/><line x1="9" y1="11" x2="13" y2="11"/></svg>`;
+const ICO_DOWNLOAD = `<svg viewBox="0 0 18 18" width="15" height="15" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"><path d="M9 2v9"/><polyline points="5,7.5 9,11.5 13,7.5"/><path d="M3 13v2h12v-2"/></svg>`;
+const ICO_TERMINAL =`<svg viewBox="0 0 18 18" width="15" height="15" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"><rect x="2" y="3" width="14" height="12" rx="2"/><polyline points="5,7 7,9 5,11"/><line x1="9" y1="11" x2="13" y2="11"/></svg>`;
 /* Day: sun with rays. Night: crescent moon. */
 const ICO_SUN  = `<svg viewBox="0 0 18 18" width="15" height="15" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round">
   <circle cx="9" cy="9" r="3.2"/>
@@ -40,8 +44,8 @@ let state = { rotors: [], wind: null, hist: [] };
 
 /* ─── Log system (server-side log file) ──────────────────────────────── */
 const LOG_HARD_MAX = 20000;
-const LOG_TYPES    = ['ROTOR','WIND','STORM','API','CONN','ERR'];
-const LOG_COLORS   = { ROTOR:'#5b9bd5', WIND:'#4caf7d', STORM:'#e67e22',
+const LOG_TYPES    = ['ROTOR','WIND','STORM','VOACAP','API','CONN','ERR'];
+const LOG_COLORS   = { ROTOR:'#5b9bd5', WIND:'#4caf7d', STORM:'#e67e22', VOACAP:'#a678de',
                        API:'#b0b0b0',   CONN:'#777777', ERR:'#e05050' };
 
 let logEntries      = [];
@@ -49,9 +53,12 @@ let logFilter       = new Set(LOG_TYPES);
 let logPanelOpen    = false;
 let logNewCount     = 0;
 let logFetchedSince = 0;   /* ms timestamp of last successful fetch */
+let logHistErr      = '';  /* last history fetch problem, shown in the line count */
 
 /* Classify a server log line by content */
 function logLineType(text) {
+  if (/^VOACAP:/.test(text)) return 'VOACAP';
+  if (/^Update:/.test(text)) return /failed/.test(text) ? 'ERR' : 'CONN';
   if (/GOTO|STOP|Bcast|stall|consecutive error|rotor.*reconnect/i.test(text)) return 'ROTOR';
   if (/[Ww]ind.*dir=|[Ww]ind.*bft|[Ww]ind.*fetch|Ecowitt|fallback/i.test(text))  return 'WIND';
   if (/[Ss]torm|correction/i.test(text))                                           return 'STORM';
@@ -113,12 +120,13 @@ async function fetchLogHistory(force = false) {
   const sinceUnix = Math.floor(logCutoff() / 1000);
   let raw;
   try {
-    const r = await fetch(`/api/log?since=${sinceUnix}`);
-    if (!r.ok) { console.warn('fetchLogHistory: HTTP', r.status); return; }
+    const r = await fetch(`/api/log?since=${sinceUnix}`, { headers: authHeader() });
+    if (!r.ok) { logHistErr = `history: HTTP ${r.status}`; console.warn('fetchLogHistory: HTTP', r.status); return; }
     raw = await r.json();
-  } catch(e) { console.warn('fetchLogHistory error:', e); return; }
+  } catch(e) { logHistErr = 'history: ' + e.message; console.warn('fetchLogHistory error:', e); return; }
 
-  if (!Array.isArray(raw)) return;
+  if (!Array.isArray(raw)) { logHistErr = 'history: bad response'; return; }
+  logHistErr = '';
   const cutoff  = logCutoff();
   const fetched = raw.map(parseServerLogLine).filter(e => e.ts >= cutoff);
 
@@ -159,10 +167,12 @@ function makeLogLine(entry) {
   div.className = 'log-line';
   const d   = new Date(entry.ts);
   const pad = n => String(n).padStart(2, '0');
-  const ts  = `${d.getFullYear()}-${pad(d.getMonth()+1)}-${pad(d.getDate())} ${pad(d.getHours())}:${pad(d.getMinutes())}:${pad(d.getSeconds())}`;
+  /* Date in its own span — hidden on phones (time only) to save width */
+  const date = `${d.getFullYear()}-${pad(d.getMonth()+1)}-${pad(d.getDate())}`;
+  const time = `${pad(d.getHours())}:${pad(d.getMinutes())}:${pad(d.getSeconds())}`;
   const col = LOG_COLORS[entry.type] || '#ccc';
   div.innerHTML =
-    `<span class="log-ts">${ts}</span>` +
+    `<span class="log-ts"><span class="log-date">${date} </span>${time}</span>` +
     `<span class="log-type" style="color:${col}">[${entry.type}]</span>` +
     `<span class="log-msg">${logEsc(entry.msg)}</span>`;
   return div;
@@ -185,14 +195,25 @@ function rebuildLogBody() { renderLogView(); }
 
 function updateLogCount() {
   const el = document.getElementById('log-count');
-  if (el) el.textContent = `${logFiltered().length} regels`;
+  if (el) el.textContent = `${logFiltered().length} lines` + (logHistErr ? ` — ${logHistErr}` : '');
 }
+
+/* Logged in, or no auth configured at all (then everyone is admin) */
+function isLoggedIn() {
+  return (!authRequired && !controlRequired) || !!(viewToken || authToken);
+}
+
+/* Server log is only available after login (or when no auth is configured) */
+function canSeeLog() { return isLoggedIn(); }
 
 function updateLogBtnDot() {
   /* Show red dot when there are ERR entries from the server log */
+  const hasErr = canSeeLog() && logEntries.some(e => e.type === 'ERR');
   const btn = document.getElementById('btn-log');
-  if (!btn) return;
-  btn.classList.toggle('log-has-err', logEntries.some(e => e.type === 'ERR'));
+  if (btn) btn.classList.toggle('log-has-err', hasErr);
+  /* Mirror on the mobile hamburger button (log button is hidden there) */
+  const hb = document.getElementById('btn-hamburger');
+  if (hb) hb.classList.toggle('log-has-err', hasErr);
 }
 
 function toggleLogPanel() {
@@ -202,6 +223,7 @@ function toggleLogPanel() {
     logPanelOpen = false;
     return;
   }
+  if (!canSeeLog()) { showToast('Login required to view the server log'); return; }
   logPanelOpen = true;
   logNewCount  = 0;
 
@@ -215,7 +237,7 @@ function toggleLogPanel() {
 
   panel.innerHTML = `
     <div class="log-header" id="log-drag-handle">
-      <span class="log-title">${ICO_TERMINAL} Server Log — laatste 24 uur</span>
+      <span class="log-title">${ICO_TERMINAL} Server Log<span class="log-title-sub"> — last 24 hours</span></span>
       <div class="log-chips">
         ${chips}
         <button class="log-chip-all" title="Toggle all">ALL</button>
@@ -230,13 +252,18 @@ function toggleLogPanel() {
 
   document.body.appendChild(panel);
 
-  /* Center and size the panel */
-  const pw = Math.min(940, Math.round(window.innerWidth  * 0.90));
-  const ph = Math.min(620, Math.round(window.innerHeight * 0.82));
-  panel.style.width  = pw + 'px';
-  panel.style.height = ph + 'px';
-  panel.style.left   = Math.round((window.innerWidth  - pw) / 2) + 'px';
-  panel.style.top    = Math.round((window.innerHeight - ph) / 2) + 'px';
+  /* Size the panel: full-screen on phones, centered floating window elsewhere */
+  const logMobile = window.innerWidth <= 600;
+  if (logMobile) {
+    panel.classList.add('log-mobile');
+  } else {
+    const pw = Math.min(940, Math.round(window.innerWidth  * 0.90));
+    const ph = Math.min(620, Math.round(window.innerHeight * 0.82));
+    panel.style.width  = pw + 'px';
+    panel.style.height = ph + 'px';
+    panel.style.left   = Math.round((window.innerWidth  - pw) / 2) + 'px';
+    panel.style.top    = Math.round((window.innerHeight - ph) / 2) + 'px';
+  }
 
   /* Filter chips */
   panel.querySelectorAll('.log-chip').forEach(btn => {
@@ -270,19 +297,23 @@ function toggleLogPanel() {
     }
   });
 
-  /* Draggable panel */
-  logMakeDraggable(panel, document.getElementById('log-drag-handle'));
+  /* Draggable panel (pointless when full-screen on phones) */
+  if (!logMobile)
+    logMakeDraggable(panel, document.getElementById('log-drag-handle'));
 
   /* Show existing in-memory entries immediately */
   renderLogView();
 
   /* Fetch full 24h history from server and re-render when done */
   const count = document.getElementById('log-count');
-  if (count) count.textContent = 'ophalen…';
+  if (count) count.textContent = 'loading…';
   fetchLogHistory(true).then(() => { renderLogView(); });
 }
 
-let authToken       = sessionStorage.getItem('auth_token') || '';
+/* Login state lives in sessionStorage (this tab) or, with "Remember me",
+ * in localStorage (survives closing the browser). */
+let authToken       = sessionStorage.getItem('auth_token')
+                   || localStorage.getItem('auth_token') || '';
 let authRequired    = false;
 let controlRequired = false;
 
@@ -357,6 +388,7 @@ function activeTab() {
 }
 
 window.addEventListener('resize', () => {
+  if (activeTab() === 'rotors') { renderRotors(); return; }
   if (activeTab() !== 'map') return;
   if (mapView === 'satellite' && leafletMap) leafletMap.invalidateSize();
   renderActiveMap();
@@ -364,18 +396,26 @@ window.addEventListener('resize', () => {
 
 /* ─── Connection status — colours the ⏻ menu button ─────────────────── */
 function setConnected(ok) {
-  const btn = document.getElementById('btn-menu');
-  if (!btn) return;
-  btn.classList.toggle('conn-ok',  ok);
-  btn.classList.toggle('conn-err', !ok);
-  btn.title = ok ? 'Connected' : 'Disconnected';
+  /* Also colour the mobile hamburger (⏻ button is hidden on phones) */
+  for (const id of ['btn-power', 'btn-hamburger']) {
+    const btn = document.getElementById(id);
+    if (!btn) continue;
+    btn.classList.toggle('conn-ok',  ok);
+    btn.classList.toggle('conn-err', !ok);
+    btn.title = ok ? 'Connected' : 'Disconnected';
+  }
 }
 
 /* ─── SSE ────────────────────────────────────────────────────────────── */
+/* The server only streams log lines to SSE clients that connected with a
+ * valid token, so the stream is reopened when the login state changes. */
+let sseSrc = null;
+let sseTok = '';
 function connectSSE() {
   const tok = authToken || viewToken;
   const url = tok ? '/api/events?token=' + encodeURIComponent(tok) : '/api/events';
   const es = new EventSource(url);
+  sseSrc = es; sseTok = tok;
   es.onopen = () => setConnected(true);
   es.addEventListener('rotors', e => {
     state.rotors = JSON.parse(e.data);
@@ -401,12 +441,40 @@ function connectSSE() {
   es.onerror = () => {
     setConnected(false);
     es.close();
-    setTimeout(connectSSE, 3000);
+    if (sseSrc === es) setTimeout(connectSSE, 3000);
   };
 }
 
+function reconnectSSEIfTokenChanged() {
+  if (!sseSrc || (authToken || viewToken) === sseTok) return;
+  const old = sseSrc; sseSrc = null;
+  old.close();
+  connectSSE();
+}
+
 /* ─── Auth ───────────────────────────────────────────────────────────── */
-let viewToken = sessionStorage.getItem('view_token') || '';
+let viewToken = sessionStorage.getItem('view_token') || localStorage.getItem('view_token') || '';
+let userName  = sessionStorage.getItem('user_name')  || localStorage.getItem('user_name')  || '';
+
+/* Remove login state from both storages (logout / session expired) */
+function clearAuthStorage() {
+  for (const s of [sessionStorage, localStorage])
+    for (const k of ['auth_token', 'view_token', 'user_role', 'user_name'])
+      s.removeItem(k);
+}
+
+/* Role of the current login: 0=user 1=manager 2=admin, -1=not logged in */
+const ROLE_NAMES = ['User', 'Manager', 'Admin'];
+let userRole = parseInt(sessionStorage.getItem('user_role')
+                     || localStorage.getItem('user_role') || 'x');
+if (isNaN(userRole))
+  userRole = authToken ? 2 : (viewToken ? 0 : -1);   /* pre-2.14 stored session */
+
+/* Effective role: everyone is admin when no authentication is configured */
+function roleLevel() {
+  if (!authRequired && !controlRequired) return 2;
+  return userRole;
+}
 
 async function fetchStatus() {
   try {
@@ -416,8 +484,9 @@ async function fetchStatus() {
     controlRequired = d.control_required || false;
     if (d.version) {
       const info = document.getElementById('header-info');
-      if (info) info.textContent = 'v' + d.version + ' · ' + (d.author || 'PD5DJ');
+      if (info) info.textContent = 'v' + d.version + ' · ' + (d.author || 'PA5DJ');
     }
+    updateLogoutBtn();                  /* auth flags may have changed → log button */
     return true;
   } catch(e) { return false; }
 }
@@ -444,44 +513,136 @@ function showLogin(callback, reason, adminOnly, roleToast) {
   document.getElementById('pw-input').focus();
   document.getElementById('btn-login-cancel').onclick = () => { dlg.style.display = 'none'; };
   document.getElementById('btn-login-ok').onclick = async () => {
+    const uname = (document.getElementById('user-input') || {value:''}).value.trim();
     const pw = document.getElementById('pw-input').value;
+    const remember = !!(document.getElementById('pw-remember') || {}).checked;
     const r = await fetch('/api/login', {
       method: 'POST',
       headers: {'Content-Type':'application/json'},
-      body: JSON.stringify({password: pw})
+      body: JSON.stringify({username: uname, password: pw, remember: remember ? 1 : 0})
     });
     if (r.ok) {
       const d = await r.json();
+      /* "Remember me" → localStorage (survives browser restart; the server
+       * gives the token a 30-day TTL), otherwise sessionStorage (this tab) */
+      clearAuthStorage();
+      const store = remember ? localStorage : sessionStorage;
+      userRole = (typeof d.role === 'number') ? d.role : (d.operator ? 2 : 0);
+      store.setItem('user_role', String(userRole));
+      userName = uname;
+      store.setItem('user_name', userName);
       /* Always store viewToken (control access) */
       viewToken = d.token;
-      sessionStorage.setItem('view_token', viewToken);
-      /* Admin password also stores authToken (settings access) */
-      if (d.operator) {
+      store.setItem('view_token', viewToken);
+      /* Admin role also stores authToken (settings access) */
+      if (userRole >= 2) {
         authToken = d.token;
-        sessionStorage.setItem('auth_token', authToken);
+        store.setItem('auth_token', authToken);
       }
-      /* If admin-only action but user entered control password → block */
-      if (adminOnly && !d.operator) {
-        document.getElementById('pw-error').textContent = 'Admin password required';
+      /* If admin-only action but a lower role logged in → block */
+      if (adminOnly && userRole < 2) {
+        document.getElementById('pw-error').textContent = 'Admin account required';
         document.getElementById('pw-input').value = '';
         document.getElementById('pw-input').focus();
         return;
       }
       dlg.style.display = 'none';
       updateLogoutBtn();
-      if (roleToast) showToast(d.operator ? 'Logged in as Admin' : 'Logged in as Controller');
+      /* Temporary password (new account / reset): force a password change */
+      if (d.must_change) {
+        showChangePassword(true, () => {
+          if (roleToast) showToast('Logged in as ' + (ROLE_NAMES[userRole] || 'User'));
+          if (callback) callback();
+        });
+        return;
+      }
+      if (roleToast) showToast('Logged in as ' + (ROLE_NAMES[userRole] || 'User'));
       if (callback) callback();
     } else {
-      document.getElementById('pw-error').textContent = 'Wrong password';
+      document.getElementById('pw-error').textContent = 'Wrong credentials';
       document.getElementById('pw-input').select();
     }
+  };
+  /* Forgot password: mails a new temporary password to the account's e-mail */
+  const forgot = document.getElementById('pw-forgot');
+  if (forgot) forgot.onclick = async (e) => {
+    e.preventDefault();
+    const u = (document.getElementById('user-input') || {value:''}).value.trim()
+              || prompt('Username:');
+    if (!u) return;
+    await fetch('/api/forgot-password', { method: 'POST',
+      headers: {'Content-Type':'application/json'},
+      body: JSON.stringify({username: u}) });
+    showToast('If the account exists and has an e-mail address, a reset mail was sent');
   };
   document.getElementById('pw-input').onkeydown = e => {
     if (e.key === 'Enter') document.getElementById('btn-login-ok').click();
   };
 }
 
-function updateLogoutBtn() { /* no-op — menu is rebuilt dynamically */ }
+/* Colour the account button and set its tooltip to the login state */
+function updateLogoutBtn() {
+  const btn = document.getElementById('btn-account');
+  if (!btn) return;
+  const loggedIn = !!(viewToken || authToken);
+  btn.classList.toggle('logged-in', loggedIn);
+  btn.title = loggedIn
+    ? (userName ? `${userName} (${ROLE_NAMES[userRole] || 'User'})` : 'Account')
+    : 'Login';
+  /* Server log button only when logged in; close an open panel otherwise */
+  const logBtn = document.getElementById('btn-log');
+  if (logBtn) logBtn.style.display = canSeeLog() ? '' : 'none';
+  /* Settings cog only for roles that can open settings (manager/admin) */
+  const setBtn = document.getElementById('btn-settings');
+  if (setBtn) setBtn.style.display = roleLevel() >= 1 ? '' : 'none';
+  if (!canSeeLog() && logPanelOpen) toggleLogPanel();
+  /* Rotor card gears + Stop buttons only after login (CSS body.logged-out) */
+  document.body.classList.toggle('logged-out', !isLoggedIn());
+  updateLogBtnDot();
+  updateUpdateBtn();
+  reconnectSSEIfTokenChanged();
+}
+
+/* Change-own-password dialog. forced=true (temporary password at login)
+ * hides the cancel button. */
+function showChangePassword(forced, onDone) {
+  const dlg = document.createElement('div');
+  dlg.className = 'dlg-overlay';
+  dlg.style.zIndex = '450';
+  dlg.innerHTML = `
+    <div class="dlg">
+      <h3>Set a new password</h3>
+      ${forced ? `<p style="font-size:13px;color:var(--text2);margin-bottom:12px">
+        You logged in with a temporary password — choose your own to continue.</p>` : ''}
+      <input id="cp-pw" type="password" placeholder="New password" autocomplete="new-password">
+      <div style="height:8px"></div>
+      <input id="cp-pw2" type="password" placeholder="Repeat password" autocomplete="new-password">
+      <div class="pw-error" id="cp-error"></div>
+      <div class="dlg-btns">
+        ${forced ? '' : '<button class="btn btn-cancel" id="cp-cancel">Cancel</button>'}
+        <button class="btn" id="cp-save">Save password</button>
+      </div>
+    </div>`;
+  document.body.appendChild(dlg);
+  dlg.querySelector('#cp-cancel')?.addEventListener('click', () => dlg.remove());
+  dlg.querySelector('#cp-save').addEventListener('click', async () => {
+    const pw  = dlg.querySelector('#cp-pw').value;
+    const pw2 = dlg.querySelector('#cp-pw2').value;
+    const err = dlg.querySelector('#cp-error');
+    if (pw.length < 4) { err.textContent = 'Password too short (min. 4)'; return; }
+    if (pw !== pw2)    { err.textContent = 'Passwords do not match'; return; }
+    const r = await fetch('/api/change-password', { method: 'POST',
+      headers: {'Content-Type':'application/json', ...authHeader()},
+      body: JSON.stringify({password: pw}) });
+    if (r.ok) {
+      dlg.remove();
+      showToast('Password changed');
+      if (onDone) onDone();
+    } else {
+      err.textContent = 'Could not change password (' + r.status + ')';
+    }
+  });
+}
 
 async function sendGoto(name, az) {
   const r = await fetch('/api/goto', {
@@ -490,6 +651,7 @@ async function sendGoto(name, az) {
     body: JSON.stringify({rotor: name, az: az})
   });
   if (r.status === 401) { showToast('Please login first', true); return false; }
+  if (r.status === 403) { showToast('Storm mode active — rotor control disabled', true); return false; }
   return r.ok;
 }
 
@@ -500,13 +662,14 @@ async function sendStop(name) {
     body: JSON.stringify({rotor: name})
   });
   if (r.status === 401) { showToast('Please login first', true); return false; }
+  if (r.status === 403) { showToast('Storm mode active — rotor control disabled', true); return false; }
   return r.ok;
 }
 
 async function sendStormForce() {
   const r = await fetch('/api/storm', {
     method: 'POST',
-    headers: {'Content-Type':'application/json', 'Authorization':'Bearer '+authToken},
+    headers: {'Content-Type':'application/json', ...authHeader()},
     body: JSON.stringify({force: 1})
   });
   if (r.status === 401) showToast('Please login first', true);
@@ -515,27 +678,31 @@ async function sendStormForce() {
 async function sendStorm(on) {
   const r = await fetch('/api/storm', {
     method: 'POST',
-    headers: {'Content-Type':'application/json', 'Authorization':'Bearer '+authToken},
+    headers: {'Content-Type':'application/json', ...authHeader()},
     body: JSON.stringify({on: on ? 1 : 0})
   });
   if (r.status === 401) showToast('Please login first', true);
 }
 
 /* ─── Compass drawing ────────────────────────────────────────────────── */
-function drawCompass(canvas, currentAz, targetAz, hasData, isMulti, offset) {
+function drawCompass(canvas, currentAz, targetAz, hasData, isMulti, offset, propDisc, hideValues) {
   const ctx  = canvas.getContext('2d');
-  const W    = canvas.width, H = canvas.height;
+  /* Draw in logical CW×CW coordinates, scaled up for larger canvases
+   * (e.g. the fullscreen rotor view) so text and needles scale along. */
+  const scl  = canvas.width / CW;
+  ctx.setTransform(scl, 0, 0, scl, 0, 0);
+  const W    = CW, H = CW;
   const cx   = W/2, cy = H/2;
   const r    = W/2 - 6;
   const dark = !isLight();
   ctx.clearRect(0,0,W,H);
 
-  /* ── Background circle ── */
+  /* ── Background circle (tinted dial face + solid rim for contrast) ── */
   ctx.beginPath(); ctx.arc(cx,cy,r,0,Math.PI*2);
-  ctx.fillStyle = dark ? '#2a2a2a' : '#ffffff';
+  ctx.fillStyle = dark ? '#2d3340' : '#e2e9f4';
   ctx.fill();
-  ctx.strokeStyle = dark ? '#666666' : '#c8d0dc';
-  ctx.lineWidth = 2;
+  ctx.strokeStyle = dark ? '#7d8699' : '#8ba1c0';
+  ctx.lineWidth = 2.5;
   ctx.stroke();
 
   if (!hasData) {
@@ -555,16 +722,26 @@ function drawCompass(canvas, currentAz, targetAz, hasData, isMulti, offset) {
     return;
   }
 
+  /* ── VOACAP propagation overlay (azimuthal disc, antipode at rim) ── */
+  if (propDisc) {
+    ctx.save();
+    ctx.beginPath(); ctx.arc(cx, cy, r - 1, 0, Math.PI * 2); ctx.clip();
+    ctx.globalAlpha = dark ? 0.72 : 0.78;
+    ctx.drawImage(propDisc, cx - r, cy - r, r * 2, r * 2);
+    ctx.globalAlpha = 1;
+    ctx.restore();
+  }
+
   /* ── Tick marks ── */
   for (let deg=0; deg<360; deg+=10) {
     const rad   = (deg-90)*Math.PI/180;
     const major = deg%90===0, mid = deg%30===0;
     const len   = major ? 12 : mid ? 8 : 4;
     ctx.strokeStyle = major
-      ? (dark ? 'rgba(255,255,255,.85)' : 'rgba(0,0,0,.60)')
+      ? (dark ? 'rgba(255,255,255,.90)' : 'rgba(20,35,60,.80)')
       : mid
-        ? (dark ? 'rgba(255,255,255,.45)' : 'rgba(0,0,0,.30)')
-        : (dark ? 'rgba(255,255,255,.22)' : 'rgba(0,0,0,.18)');
+        ? (dark ? 'rgba(255,255,255,.50)' : 'rgba(20,35,60,.48)')
+        : (dark ? 'rgba(255,255,255,.26)' : 'rgba(20,35,60,.28)');
     ctx.lineWidth = major ? 2 : mid ? 1.2 : 0.8;
     ctx.beginPath();
     ctx.moveTo(cx + r*Math.cos(rad),       cy + r*Math.sin(rad));
@@ -579,38 +756,53 @@ function drawCompass(canvas, currentAz, targetAz, hasData, isMulti, offset) {
   for (const [deg, lbl] of Object.entries(cardinals)) {
     const rad = (deg-90)*Math.PI/180;
     ctx.fillStyle = lbl==='N' ? '#e05050'
-                  : (dark ? 'rgba(255,255,255,.90)' : 'rgba(0,0,0,.65)');
+                  : (dark ? 'rgba(255,255,255,.92)' : 'rgba(20,35,60,.85)');
     ctx.fillText(lbl, cx + labelR*Math.cos(rad), cy + labelR*Math.sin(rad));
   }
 
   /* ── Target line (dashed blue) ── */
   if (targetAz >= 0) {
     const tr = (targetAz-90)*Math.PI/180;
+    const tx = cx + (r-8)*Math.cos(tr), ty = cy + (r-8)*Math.sin(tr);
+    /* Thin dark halo (shadow) so the line stays visible on the coloured
+     * overlay without losing its dashes */
+    if (propDisc) { ctx.shadowColor = 'rgba(0,0,0,.9)'; ctx.shadowBlur = 2.5; }
     ctx.strokeStyle = dark ? '#5b9bd5' : '#2980b9'; ctx.lineWidth = 2;
     ctx.setLineDash([5,4]);
     ctx.beginPath();
     ctx.moveTo(cx, cy);
-    ctx.lineTo(cx + (r-8)*Math.cos(tr), cy + (r-8)*Math.sin(tr));
+    ctx.lineTo(tx, ty);
     ctx.stroke(); ctx.setLineDash([]);
+    ctx.shadowColor = 'transparent'; ctx.shadowBlur = 0;
   }
 
-  /* ── Current azimuth needle (orange) ── */
+  /* ── Current azimuth needle (orange) ──
+   * One closed outline (shaft + arrowhead), filled orange and stroked white,
+   * so nothing pokes through the tip and it stands out on any overlay */
   if (!isMulti) {
-    const ar   = (currentAz-90)*Math.PI/180;
-    const tipX = cx + (r-8)*Math.cos(ar);
-    const tipY = cy + (r-8)*Math.sin(ar);
-    /* Shaft */
-    ctx.strokeStyle = '#e67e22'; ctx.lineWidth = 3.5;
-    ctx.lineCap = 'round';
-    ctx.beginPath(); ctx.moveTo(cx, cy); ctx.lineTo(tipX, tipY); ctx.stroke();
-    /* Arrowhead */
-    const hs = 11;
-    ctx.fillStyle = '#e67e22';
+    const L  = r - 8;      /* tip distance from the centre */
+    const hl = 16;         /* arrowhead length */
+    const hw = 7.5;        /* arrowhead half-width */
+    const sw = 2.2;        /* shaft half-width */
+    ctx.save();
+    ctx.translate(cx, cy);
+    ctx.rotate((currentAz-90)*Math.PI/180);
     ctx.beginPath();
-    ctx.moveTo(tipX, tipY);
-    ctx.lineTo(tipX - hs*Math.cos(ar-0.38), tipY - hs*Math.sin(ar-0.38));
-    ctx.lineTo(tipX - hs*Math.cos(ar+0.38), tipY - hs*Math.sin(ar+0.38));
-    ctx.closePath(); ctx.fill();
+    ctx.moveTo(0, -sw);
+    ctx.lineTo(L-hl, -sw);
+    ctx.lineTo(L-hl, -hw);
+    ctx.lineTo(L, 0);
+    ctx.lineTo(L-hl, hw);
+    ctx.lineTo(L-hl, sw);
+    ctx.lineTo(0, sw);
+    ctx.arc(0, 0, sw, Math.PI/2, Math.PI*1.5);   /* rounded tail at the hub */
+    ctx.closePath();
+    ctx.lineJoin = 'round';
+    ctx.strokeStyle = '#ffffff'; ctx.lineWidth = 2.4;
+    ctx.stroke();
+    ctx.fillStyle = '#e67e22';
+    ctx.fill();
+    ctx.restore();
   }
 
   /* ── Centre dot ── */
@@ -619,7 +811,7 @@ function drawCompass(canvas, currentAz, targetAz, hasData, isMulti, offset) {
 
   /* ── Multi: show target azimuth label in lower half ── */
   if (isMulti && targetAz >= 0) {
-    const bg = dark ? 'rgba(0,0,0,.48)' : 'rgba(255,255,255,.72)';
+    const bg = dark ? 'rgba(0,0,0,.58)' : 'rgba(255,255,255,.90)';
     const yTgt = cy + r * 0.36;
     ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
     ctx.fillStyle = bg;
@@ -629,10 +821,12 @@ function drawCompass(canvas, currentAz, targetAz, hasData, isMulti, offset) {
     ctx.fillText(targetAz.toFixed(1) + '°', cx, yTgt);
   }
 
-  /* ── Azimuth values: current above centre dot, target+offset below ── */
-  if (!isMulti) {
+  /* ── Azimuth values: current above centre dot, target+offset below ──
+   * (hideValues: the fullscreen view prints these outside the rose and
+   * keeps the rose itself clean — needles only) */
+  if (!isMulti && !hideValues) {
     ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
-    const bg = dark ? 'rgba(0,0,0,.48)' : 'rgba(255,255,255,.72)';
+    const bg = dark ? 'rgba(0,0,0,.58)' : 'rgba(255,255,255,.90)';
 
     /* ── Current heading: between centre dot and N (upper half) ── */
     const yAz = cy - r * 0.36;
@@ -738,18 +932,33 @@ function onMultiCompassDblClick(e, canvas) {
   });
 }
 
+/* Size a compass canvas to the full width of its card (sharp on hidpi).
+ * drawCompass() renders in logical CW coordinates and scales up, so any
+ * backing size works; azFromClick() uses the CSS size. */
+function sizeCompassCanvas(cvs) {
+  const wrap = cvs.parentElement;
+  const cssW = wrap ? wrap.clientWidth : CW;
+  if (cssW < 40) return;
+  const px = Math.round(cssW * (window.devicePixelRatio || 1));
+  if (cvs.width !== px) { cvs.width = px; cvs.height = px; }
+  const cssSz = cssW + 'px';
+  if (cvs.style.width !== cssSz) { cvs.style.width = cvs.style.height = cssSz; }
+}
+
 function updateMultiCanvas() {
   const cvs = document.getElementById('multi-canvas');
   if (!cvs) return;
+  sizeCompassCanvas(cvs);
   drawCompass(cvs, 0, multiTargetAz, true, true, 0);
 }
 
 function azFromClick(e, canvas) {
   const rect = canvas.getBoundingClientRect();
-  const x = e.clientX - rect.left - CW/2;
-  const y = e.clientY - rect.top  - CW/2;
+  const sz = rect.width;                 /* CSS size; works for any compass size */
+  const x = e.clientX - rect.left - sz/2;
+  const y = e.clientY - rect.top  - sz/2;
   /* Only accept clicks inside the compass circle */
-  if (Math.sqrt(x*x + y*y) > CW/2) return null;
+  if (Math.sqrt(x*x + y*y) > sz/2) return null;
   let az = Math.atan2(x, -y) * 180 / Math.PI;
   if (az < 0) az += 360;
   return Math.round(az * 10) / 10;
@@ -1279,16 +1488,27 @@ function buildMeteoCards() {
     </div>
   `,'mc-uv-card','uvsolar'));
 
-  /* Monitor ON/OFF button */
+  /* Storm toggle permission: admins always, managers per checkbox */
+  function requireStormToggle(cb) {
+    requireRole(1, () => {
+      if (roleLevel() === 1 && cfgCache && !cfgCache.perm_mgr_storm_toggle) {
+        showToast('Insufficient permissions — storm control is disabled for managers', true);
+        return;
+      }
+      cb();
+    });
+  }
+
+  /* Monitor ON/OFF button — manager (with permission) or admin */
   document.getElementById('mc-storm-btn').addEventListener('click', () => {
     const btn = document.getElementById('mc-storm-btn');
     const on  = btn.classList.contains('off');
-    requireAuth(() => sendStorm(on));
+    requireStormToggle(() => sendStorm(on));
   });
 
   /* Force Activate button — bypass sustain, trigger immediately */
   document.getElementById('mc-storm-force-btn').addEventListener('click', () => {
-    requireAuth(() => sendStormForce());
+    requireStormToggle(() => sendStormForce());
   });
 
   /* Chart button handlers (wind + meteo value cards) */
@@ -1360,11 +1580,11 @@ function renderMeteoCards() {
   const hbadge = document.getElementById('storm-header-badge');
   if (hbadge) {
     if (corr) {
-      hbadge.innerHTML = ICO_STORM + ' STORM';
+      hbadge.innerHTML = ICO_STORM + '<span class="shb-txt"> STORM</span>';
       hbadge.className = 'storm-header-badge correcting';
       hbadge.style.display = '';
     } else if (w.storm) {
-      hbadge.innerHTML = ICO_STORM + ' STORM';
+      hbadge.innerHTML = ICO_STORM + '<span class="shb-txt"> STORM</span>';
       hbadge.className = 'storm-header-badge active';
       hbadge.style.display = '';
     } else {
@@ -1373,18 +1593,30 @@ function renderMeteoCards() {
   }
 
   const hasData = w.fetch > 0 || w.bft > 0 || w.dir > 0;
-  /* Source label: show fallback source when active */
-  const isFallback = w.fallback && cfgCache && cfgCache.wind_ecowitt_fallback;
-  const srcLabel = isFallback
-    ? windSourceLabel({wind_source: cfgCache.wind_ecowitt_fallback}) + ' (fallback)'
-    : windSourceLabel(cfgCache);
+  /* Source label: active entry of the priority list (w.fallback = index) */
+  let srcLabel;
+  let fbActive = false;
+  const prioArr = cfgCache && cfgCache.wind_priority
+    ? cfgCache.wind_priority.split(',').map(s => s.trim()).filter(Boolean) : null;
+  if (prioArr && prioArr.length) {
+    const idx = Math.min(Math.max(0, w.fallback|0), prioArr.length - 1);
+    fbActive = idx > 0;
+    srcLabel = windSourceLabel({wind_source: prioArr[idx]})
+             + (fbActive ? ` (prio ${idx+1} — fallback)` : '');
+  } else {
+    /* pre-2.13 server: old Ecowitt-only fallback flag */
+    fbActive = !!(w.fallback && cfgCache && cfgCache.wind_ecowitt_fallback);
+    srcLabel = fbActive
+      ? windSourceLabel({wind_source: cfgCache.wind_ecowitt_fallback}) + ' (fallback)'
+      : windSourceLabel(cfgCache);
+  }
   setText('mc-source', srcLabel);
   /* Fallback badge on status line */
   const statusEl = document.getElementById('mc-storm-lbl');
   const dotEl    = document.getElementById('mc-storm-dot');
-  if (isFallback && !w.correcting) {
+  if (fbActive && !w.correcting) {
     if (dotEl) dotEl.className = 'storm-dot fallback';
-    if (statusEl) statusEl.textContent = 'Ecowitt fallback active';
+    if (statusEl) statusEl.textContent = 'Fallback source active';
   }
   setText('mc-dir-val', hasData ? Math.round(w.dir)+'°  '+degToDir(w.dir) : '—');
   setText('mc-bft',     hasData ? w.bft+' Bft' : '—');
@@ -2069,6 +2301,7 @@ async function loadConfig() {
   const r = await fetch('/api/config', { headers: authHeader() });
   if (!r.ok) return null;
   cfgCache = await r.json();
+  updatePropToggle();
   return cfgCache;
 }
 
@@ -2088,7 +2321,392 @@ async function saveConfig(cfg, restartServer) {
     headers: {'Content-Type':'application/json', ...authHeader()},
     body: JSON.stringify(body)
   });
+  if (r.ok) propCacheClear();   /* power/mode/band may have changed */
   return r;
+}
+
+/* ─── VOACAP propagation overlay ─────────────────────────────────────────
+ * /api/prop?mhz=… serves the OHB area-coverage map (zlib'd RGB565 BMP pair,
+ * equirectangular). Here it is inflated, parsed and re-projected to an
+ * azimuthal-equidistant disc centred on the station, which drawCompass()
+ * blends under the compass rose. One disc per band, cached 15 minutes. */
+const BAND_MHZ = { '160m':1.85, '80m':3.65, '60m':5.36, '40m':7.1, '30m':10.12,
+                   '20m':14.1, '17m':18.1, '15m':21.1, '12m':24.95, '10m':28.4,
+                   '6m':50.1 };
+const PROP_DISC_SIZE = 360;
+const PROP_TTL_MS    = 15 * 60 * 1000;
+const propCache = {};   /* band -> {ts, disc, loading} */
+
+function propCacheClear() { for (const k in propCache) delete propCache[k]; }
+
+/* Configured server-side (Settings -> Rotors) and supported by the browser */
+function propConfigured() {
+  return !!(cfgCache && cfgCache.prop_enabled) &&
+         typeof DecompressionStream !== 'undefined';
+}
+
+/* Header on/off switch: per viewer, remembered in localStorage (default on) */
+let propOn = (() => { try { return localStorage.getItem('prop_overlay') !== '0'; }
+                      catch (e) { return true; } })();
+
+function propEnabled() { return propConfigured() && propOn; }
+
+function setPropOn(on) {
+  propOn = on;
+  try { localStorage.setItem('prop_overlay', on ? '1' : '0'); } catch (e) {}
+  updatePropToggle();
+  renderRotors();          /* also redraws the fullscreen rotor view */
+}
+
+/* Switch only shown when VOACAP is configured */
+function updatePropToggle() {
+  const el = document.getElementById('prop-toggle');
+  if (!el) return;
+  el.style.display = propConfigured() ? '' : 'none';
+  document.getElementById('prop-toggle-cb').checked = propOn;
+  propPoll();
+}
+
+/* ─── VOACAP server status ───────────────────────────────────────────────
+ * /api/prop/status: is the local server up, and per band: queued, busy, ready
+ * or error. Shown next to the header switch (short) and in Settings → Rotors
+ * (in full). Polled every 2 s while something is going on or the settings are
+ * open, otherwise every 15 s. */
+let propStatus    = null;
+let propPollTimer = null;
+let propPollBusy  = false;
+const propFetched = {};   /* band -> server time of the map shown */
+
+function propDuration(s) { return s < 60 ? `${s} s` : `${Math.floor(s / 60)} min ${s % 60} s`; }
+
+function propBandText(b) {
+  const old = b.map ? `, showing the map of ${String(b.hour).padStart(2, '0')}:00 UTC` : '';
+  if (b.state === 'busy')   return `calculating… ${propDuration(b.secs)}${old}`;
+  if (b.state === 'ready')  return `ready, map of ${String(b.hour).padStart(2, '0')}:00 UTC` +
+                                   (b.took ? `, took ${propDuration(b.took)}` : '');
+  if (b.state === 'error')  return `failed: ${b.error}. Next try in ${propDuration(b.secs)}${old}`;
+  return `waiting for its turn${old}`;
+}
+
+/* One word + colour for the header, the same as a sentence for the tooltip */
+function propSummary(st) {
+  const by = s => st.bands.filter(b => b.state === s);
+  if (!st.bands.length)     return ['', 'no band', 'No band selected: Settings → Rotors → Edit → Band overlay'];
+  if (by('busy').length)    return ['busy', by('busy')[0].band + '…', 'Calculating the map'];
+  if (st.up === 0)          return ['error', 'offline', 'The VOACAP server on this machine is not running'];
+  if (by('error').length)   return ['error', 'error', 'A map could not be calculated'];
+  if (by('queued').length)  return ['busy', 'waiting', 'Maps are waiting for their turn'];
+  return ['ready', '', 'All maps are up to date'];
+}
+
+function renderPropStatus() {
+  const st = propStatus;
+  const head = document.getElementById('prop-state');
+  const sum = st && st.enabled ? propSummary(st) : null;
+  if (head) {
+    head.style.display = sum ? '' : 'none';
+    if (sum) {
+      head.className = 'prop-state ' + sum[0];
+      head.textContent = sum[1];
+      document.getElementById('prop-toggle').title = 'VOACAP propagation overlay on/off\n' + sum[2] +
+        st.bands.map(b => `\n${b.band}: ${propBandText(b)}`).join('');
+    }
+  }
+  const box = document.getElementById('pr-status');
+  if (!box) return;
+  if (!st) { box.textContent = 'Status unknown'; return; }
+  const line = (cls, text) => `<div><span class="prop-state ${cls}">${escHtml(text)}</span></div>`;
+  const cls = { busy:'busy', ready:'ready', error:'error', queued:'' };
+  box.innerHTML =
+    (st.local ? line(st.up ? 'ready' : 'error', st.up ? 'Server on this machine: running'
+                                                      : 'Server on this machine: not running') : '') +
+    (!st.enabled ? line('', 'Overlay is off, no maps are calculated. Tick "Show on rotor compasses" and save.') :
+     st.bands.length ? st.bands.map(b => line(cls[b.state], `${b.band}: ${propBandText(b)}`)).join('')
+                     : line('', 'No band selected yet (Edit a rotor → Band overlay)'));
+}
+
+async function propPoll() {
+  if (propPollBusy) return;
+  clearTimeout(propPollTimer);
+  const open = !!document.getElementById('pr-status');
+  if (!propConfigured() && !open) { propStatus = null; renderPropStatus(); return; }
+  propPollBusy = true;
+  try {
+    const r = await fetch('/api/prop/status');
+    propStatus = r.ok ? await r.json() : null;
+  } catch (e) { propStatus = null; }
+  propPollBusy = false;
+  /* A new map is ready on the server: load it now instead of after the TTL */
+  let fresh = false;
+  for (const b of (propStatus ? propStatus.bands : [])) {
+    if (b.map && propFetched[b.band] !== b.fetched) {
+      if (propCache[b.band]) { propCache[b.band].ts = -Infinity; fresh = true; }
+      propFetched[b.band] = b.fetched;
+    }
+  }
+  if (fresh) renderRotors();
+  renderPropStatus();
+  const active = propStatus && propStatus.bands.some(b => b.state === 'busy' || b.state === 'queued');
+  clearTimeout(propPollTimer);
+  propPollTimer = setTimeout(propPoll, open || active ? 2000 : 15000);
+}
+
+async function propInflate(bytes) {
+  const ds = new DecompressionStream('deflate');     /* zlib format */
+  const resp = new Response(new Blob([bytes]).stream().pipeThrough(ds));
+  return new Uint8Array(await resp.arrayBuffer());
+}
+
+/* RGB565 BITMAPV4 (top-down or bottom-up) → {w, h, rgba} */
+function propParseBmp(b) {
+  if (b.length < 122 || b[0] !== 0x42 || b[1] !== 0x4D) return null;
+  const dv = new DataView(b.buffer, b.byteOffset, b.byteLength);
+  const off = dv.getUint32(10, true);
+  const w   = dv.getInt32(18, true);
+  let   h   = dv.getInt32(22, true);
+  const topDown = h < 0; if (topDown) h = -h;
+  if (w <= 0 || h <= 0 || w > 2048 || h > 1024) return null;
+  const rowBytes = (w * 2 + 3) & ~3;
+  if (off + rowBytes * h > b.length) return null;
+  const rgba = new Uint8ClampedArray(w * h * 4);
+  for (let y = 0; y < h; y++) {
+    let s = off + (topDown ? y : h - 1 - y) * rowBytes;
+    let d = y * w * 4;
+    for (let x = 0; x < w; x++, s += 2, d += 4) {
+      const v = dv.getUint16(s, true);
+      rgba[d]     = ((v >> 11) & 0x1F) * 255 / 31;
+      rgba[d + 1] = ((v >> 5)  & 0x3F) * 255 / 63;
+      rgba[d + 2] = ( v        & 0x1F) * 255 / 31;
+      rgba[d + 3] = 255;
+    }
+  }
+  return { w, h, rgba };
+}
+
+async function propFetchGrid(band) {
+  const mhz = BAND_MHZ[band];
+  if (!mhz) return null;
+  const r = await fetch('/api/prop?mhz=' + mhz);
+  if (!r.ok) return null;
+  const body = new Uint8Array(await r.arrayBuffer());
+  const lens = (r.headers.get('X-2Z-Lengths') || '').trim().split(/\s+/).map(Number);
+  let day = null;
+  if (lens.length >= 1 && lens[0] > 0 && lens[0] <= body.length)
+    day = await propInflate(body.subarray(0, lens[0]));   /* day frame only */
+  else if (body[0] === 0x42 && body[1] === 0x4D)
+    day = body;                                           /* uncompressed fallback */
+  const grid = day ? propParseBmp(day) : null;
+  if (grid) propStyleGrid(grid);
+  return grid;
+}
+
+/* Clean up the raw VOACAP render for use as a compass overlay:
+ * - grey "dead" areas (the low end of the REL palette) → transparent,
+ *   so closed directions simply show the normal rose
+ * - coloured areas (actual openings) get a saturation boost
+ * - the coverage layer is blurred: VOACAP computes on a coarse grid, and its
+ *   blocky cell edges turn into "half moon" scallops once re-projected
+ *   around the station; blurring before projection makes them flow smoothly
+ * - coastlines/borders stay sharp on top, in a neutral grey-blue that reads
+ *   on both the light and the dark dial face */
+const PROP_COAST = [96, 108, 126];   /* coastline colour (works on both themes) */
+const PROP_BLUR  = 4;                /* box radius in grid px, applied twice */
+function propStyleGrid(grid) {
+  const d = grid.rgba, gw = grid.w, gh = grid.h, n = gw * gh;
+  const coast = new Uint8Array(n);
+  const cov   = new Float32Array(n * 4);   /* premultiplied RGBA, 0..1 alpha */
+  for (let i = 0, p = 0; p < n; i += 4, p++) {
+    const r = d[i], g = d[i + 1], b = d[i + 2];
+    const mx = Math.max(r, g, b), mn = Math.min(r, g, b);
+    if (mx < 60) { coast[p] = 1; continue; }   /* coastline / border pixel */
+    if (mx - mn < 30) continue;                /* grey = no propagation */
+    /* Boost saturation — the raw VOACAP colours are pale pastels that
+     * wash out further when blended over the rose */
+    const avg = (r + g + b) / 3;
+    const a = Math.min(255, (mx - mn - 30) * 8 + 110) / 255;
+    cov[i]     = Math.max(0, Math.min(255, avg + (r - avg) * 1.8)) * a;
+    cov[i + 1] = Math.max(0, Math.min(255, avg + (g - avg) * 1.8)) * a;
+    cov[i + 2] = Math.max(0, Math.min(255, avg + (b - avg) * 1.8)) * a;
+    cov[i + 3] = a;
+  }
+  /* Coastline pixels carry no coverage of their own: fill them from the
+   * neighbours so the lines do not cut gaps into the blurred colour */
+  for (let p = 0; p < n; p++) {
+    if (!coast[p]) continue;
+    const x = p % gw, y = (p - x) / gw;
+    const nb = [y * gw + (x + 1) % gw, y * gw + (x + gw - 1) % gw,
+                Math.max(0, y - 1) * gw + x, Math.min(gh - 1, y + 1) * gw + x];
+    let c = 0; const acc = [0, 0, 0, 0];
+    for (const q of nb) if (!coast[q]) { for (let k = 0; k < 4; k++) acc[k] += cov[q * 4 + k]; c++; }
+    if (c) for (let k = 0; k < 4; k++) cov[p * 4 + k] = acc[k] / c;
+  }
+  propBoxBlur(cov, gw, gh, PROP_BLUR);
+  propBoxBlur(cov, gw, gh, PROP_BLUR);
+  /* Back to straight RGBA */
+  for (let i = 0; i < n * 4; i += 4) {
+    const a = cov[i + 3];
+    if (a < 0.02) { d[i + 3] = 0; continue; }
+    d[i] = cov[i] / a; d[i + 1] = cov[i + 1] / a; d[i + 2] = cov[i + 2] / a;
+    d[i + 3] = a * 255;
+  }
+  /* Sharp coastlines on top; thickened by one pixel into (nearly) empty
+   * neighbours so the world map stays continuous after re-projection */
+  for (let p = 0; p < n; p++) {
+    if (!coast[p]) continue;
+    const j = p * 4;
+    d[j] = PROP_COAST[0]; d[j + 1] = PROP_COAST[1]; d[j + 2] = PROP_COAST[2]; d[j + 3] = 235;
+    const x = p % gw, y = (p - x) / gw;
+    const nb = [y * gw + (x + 1) % gw, y * gw + (x + gw - 1) % gw,
+                Math.max(0, y - 1) * gw + x, Math.min(gh - 1, y + 1) * gw + x];
+    for (const q of nb) {
+      const k = q * 4;
+      if (!coast[q] && d[k + 3] < 40) {
+        d[k] = PROP_COAST[0]; d[k + 1] = PROP_COAST[1]; d[k + 2] = PROP_COAST[2];
+        d[k + 3] = 150;
+      }
+    }
+  }
+}
+
+/* In-place separable box blur on premultiplied RGBA floats; x wraps around
+ * the date line, y clamps at the poles */
+function propBoxBlur(buf, w, h, rad) {
+  const tmp = new Float32Array(buf.length);
+  const win = 2 * rad + 1;
+  for (let y = 0; y < h; y++) {                       /* horizontal → tmp */
+    const row = y * w;
+    for (let k = 0; k < 4; k++) {
+      let sum = 0;
+      for (let i = -rad; i <= rad; i++) sum += buf[(row + ((i % w) + w) % w) * 4 + k];
+      for (let x = 0; x < w; x++) {
+        tmp[(row + x) * 4 + k] = sum / win;
+        sum += buf[(row + (x + rad + 1) % w) * 4 + k]
+             - buf[(row + ((x - rad) % w + w) % w) * 4 + k];
+      }
+    }
+  }
+  for (let x = 0; x < w; x++) {                       /* vertical → buf */
+    for (let k = 0; k < 4; k++) {
+      let sum = 0;
+      for (let i = -rad; i <= rad; i++) sum += tmp[(Math.min(h - 1, Math.max(0, i)) * w + x) * 4 + k];
+      for (let y = 0; y < h; y++) {
+        buf[(y * w + x) * 4 + k] = sum / win;
+        sum += tmp[(Math.min(h - 1, y + rad + 1) * w + x) * 4 + k]
+             - tmp[(Math.max(0, y - rad) * w + x) * 4 + k];
+      }
+    }
+  }
+}
+
+/* Re-project the equirectangular grid to an azimuthal-equidistant disc:
+ * centre = own station, north up, rim = antipode. Bilinear sampling
+ * (with longitude wrap) keeps large discs smooth. */
+function propBuildDisc(grid, size, lat0, lon0) {
+  const cvs = document.createElement('canvas');
+  cvs.width = cvs.height = size;
+  const ctx = cvs.getContext('2d');
+  const img = ctx.createImageData(size, size);
+  const R  = size / 2;
+  const p1 = lat0 * Math.PI / 180, l1 = lon0 * Math.PI / 180;
+  const sinp1 = Math.sin(p1), cosp1 = Math.cos(p1);
+  const gw = grid.w, gh = grid.h, src = grid.rgba;
+  for (let y = 0; y < size; y++) {
+    for (let x = 0; x < size; x++) {
+      const dx = x - R + 0.5, dy = y - R + 0.5;
+      const rho = Math.hypot(dx, dy) / R;
+      if (rho > 1) continue;                      /* outside disc: transparent */
+      const az = Math.atan2(dx, -dy);             /* 0 = north, clockwise */
+      const c  = rho * Math.PI;                   /* angular distance */
+      const sinc = Math.sin(c), cosc = Math.cos(c);
+      const p2 = Math.asin(sinp1 * cosc + cosp1 * sinc * Math.cos(az));
+      const l2 = l1 + Math.atan2(Math.sin(az) * sinc * cosp1,
+                                 cosc - sinp1 * Math.sin(p2));
+      /* Bilinear sample; x wraps around the date line, y clamps at poles */
+      const fx = (((l2 * 180 / Math.PI + 540) % 360) / 360) * gw - 0.5;
+      const fy = ((90 - p2 * 180 / Math.PI) / 180) * gh - 0.5;
+      let x0 = Math.floor(fx), y0 = Math.floor(fy);
+      const wx = fx - x0, wy = fy - y0;
+      x0 = ((x0 % gw) + gw) % gw;
+      const x1 = (x0 + 1) % gw;
+      if (y0 < 0) y0 = 0; else if (y0 > gh - 1) y0 = gh - 1;
+      const y1 = y0 + 1 > gh - 1 ? gh - 1 : y0 + 1;
+      const s00 = (y0 * gw + x0) * 4, s10 = (y0 * gw + x1) * 4;
+      const s01 = (y1 * gw + x0) * 4, s11 = (y1 * gw + x1) * 4;
+      const w00 = (1 - wx) * (1 - wy), w10 = wx * (1 - wy);
+      const w01 = (1 - wx) * wy,       w11 = wx * wy;
+      const d = (y * size + x) * 4;
+      img.data[d]     = src[s00]   * w00 + src[s10]   * w10 + src[s01]   * w01 + src[s11]   * w11;
+      img.data[d + 1] = src[s00+1] * w00 + src[s10+1] * w10 + src[s01+1] * w01 + src[s11+1] * w11;
+      img.data[d + 2] = src[s00+2] * w00 + src[s10+2] * w10 + src[s01+2] * w01 + src[s11+2] * w11;
+      img.data[d + 3] = src[s00+3] * w00 + src[s10+3] * w10 + src[s01+3] * w01 + src[s11+3] * w11;
+    }
+  }
+  ctx.putImageData(img, 0, 0);
+  return cvs;
+}
+
+/* Disc for a band, or null while loading/unavailable. Starts a background
+ * refresh when missing or older than PROP_TTL_MS and re-renders when done.
+ * `want` is the target canvas size in device pixels: discs are built per
+ * size bucket from the cached grid, so the fullscreen view gets a sharp
+ * high-resolution disc without re-downloading. */
+function propDiscFor(band, want) {
+  if (!propEnabled() || !band || !BAND_MHZ[band]) return null;
+  let e = propCache[band];
+  if (!e) e = propCache[band] = { ts: -Infinity, grid: null, discs: {}, loading: false };
+  const fresh = Date.now() - e.ts < PROP_TTL_MS;
+  if (!fresh && !e.loading) {
+    e.loading = true;
+    (async () => {
+      try {
+        const grid = await propFetchGrid(band);
+        if (grid) {
+          e.grid  = grid;
+          e.discs = {};          /* re-projected on demand below */
+          e.ts    = Date.now();
+          renderRotors();
+        } else {
+          /* Failed: retry in 15 s while we have nothing to show yet
+           * (e.g. server just restarted), else in 1 min */
+          e.ts = Date.now() - PROP_TTL_MS + (e.disc ? 60000 : 15000);
+        }
+      } catch (err) { e.ts = Date.now() - PROP_TTL_MS + (e.disc ? 60000 : 15000); }
+      e.loading = false;
+    })();
+  }
+  if (!e.grid) return null;      /* nothing to show while the first fetch runs */
+  /* Bucket the requested size to whole multiples of 360 px (max 1440) */
+  const size = Math.min(1440, Math.max(PROP_DISC_SIZE,
+               Math.ceil((want || PROP_DISC_SIZE) / 360) * 360));
+  if (!e.discs[size])
+    e.discs[size] = propBuildDisc(e.grid, size,
+                                  (cfgCache && cfgCache.wind_lat) || 0,
+                                  (cfgCache && cfgCache.wind_lon) || 0);
+  return e.discs[size];
+}
+
+/* Per-rotor band choice — a rotor can list several bands (multi-band
+ * antennas); the band chip on the card cycles through them. */
+const propSel = {};   /* rotor name -> chosen band */
+
+function propBandsFor(cfgR) {
+  return (cfgR && cfgR.prop_band ? cfgR.prop_band.split(',') : [])
+         .map(b => b.trim()).filter(b => BAND_MHZ[b]);
+}
+
+function propCurBand(name, cfgR) {
+  const bands = propBandsFor(cfgR);
+  if (!bands.length) return null;
+  return bands.includes(propSel[name]) ? propSel[name] : bands[0];
+}
+
+function propCycleBand(name) {
+  const cfgR = cfgCache ? (cfgCache.rotors || []).find(cr => cr.name === name) : null;
+  const bands = propBandsFor(cfgR);
+  if (bands.length < 2) return;
+  const cur = propCurBand(name, cfgR);
+  propSel[name] = bands[(bands.indexOf(cur) + 1) % bands.length];
+  renderRotors();
 }
 
 /* ─── Rotor card gear + delete buttons ───────────────────────────────── */
@@ -2122,18 +2740,23 @@ function renderRotors() {
             <span class="badge moving-badge" style="display:none"><span class="rotor-moving"></span></span>
             <span class="badge sim-badge" style="display:none;background:var(--orange);color:#fff">SIM</span>
             <span class="lock-icon" title="Locked by storm correction" style="display:none">${ICO_LOCK}</span>
+            <button title="Enlarge" data-expand="${escHtml(r.name)}">${ICO_EXPAND}</button>
             <button title="Edit rotor" data-rotor="${escHtml(r.name)}">${ICO_GEAR}</button>
-            <button class="del" title="Delete rotor" data-del="${escHtml(r.name)}">${ICO_TRASH}</button>
           </div>
         </div>
-        <div class="compass-wrap"><canvas class="compass" width="${CW}" height="${CW}"></canvas></div>
+        <div class="rcard-az">
+          <span class="rc-cur">—</span>
+          <span class="rc-tgt" style="display:none"></span>
+        </div>
+        <div class="compass-wrap"><canvas class="compass" width="${CW}" height="${CW}"></canvas><button class="prop-chip" style="display:none" title="Switch overlay band"></button></div>
         <div class="rcard-status"></div>
         <button class="btn-stop" title="Stop rotor">${ICO_STOP} Stop</button>`;
       const cvs = card.querySelector('canvas');
       cvs.addEventListener('click',    e => onCompassClick(e,    cvs, r.name));
       cvs.addEventListener('dblclick', e => onCompassDblClick(e, cvs, r.name));
+      card.querySelector('[data-expand]').addEventListener('click', () => showRotorExpand(r.name));
+      card.querySelector('.prop-chip').addEventListener('click', e => { e.stopPropagation(); propCycleBand(r.name); });
       card.querySelector('[data-rotor]').addEventListener('click', () => requireAuth(() => showRotorDialog(r.name)));
-      card.querySelector('[data-del]').addEventListener('click', () => requireAuth(() => confirmDeleteRotor(r.name)));
       card.querySelector('.btn-stop').addEventListener('click', () => requireControlAuth(() => sendStop(r.name)));
       rotorGrid.appendChild(card);
     }
@@ -2143,14 +2766,16 @@ function renderRotors() {
     const lockIcon = card.querySelector('.lock-icon');
     const stopBtn  = card.querySelector('.btn-stop');
     badge.style.display = r.moving ? '' : 'none';
-    if (stopBtn) stopBtn.style.display = r.has_data ? '' : 'none';
+    /* visibility (not display) so the button keeps its place at the bottom */
+    if (stopBtn) stopBtn.style.visibility = r.has_data ? 'visible' : 'hidden';
     /* SIM badge + lock icon from config cache */
     const cfgR = cfgCache ? (cfgCache.rotors||[]).find(cr => cr.name === r.name) : null;
     if (simBadge) simBadge.style.display = (cfgR && cfgR.simulate) ? '' : 'none';
     if (lockIcon) {
       const correcting = state.wind && state.wind.correcting;
+      /* Manager/admin override the storm block — no lock shown for them */
       const blocked = correcting && cfgR && cfgR.storm_enabled && !cfgR.always_controllable
-                      && cfgCache && cfgCache.storm_block_manual;
+                      && cfgCache && cfgCache.storm_block_manual && roleLevel() < 1;
       lockIcon.style.display = blocked ? '' : 'none';
     }
     const offset = cfgR ? (cfgR.offset || 0) : 0;
@@ -2205,32 +2830,179 @@ function renderRotors() {
       }
     }
     cvs.classList.toggle('no-data', !r.has_data);
-    drawCompass(cvs, r.az, r.target, r.has_data, false, offset);
+    /* Propagation overlay: current band + chip to cycle multi-band rotors */
+    const bands   = propEnabled() ? propBandsFor(cfgR) : [];
+    const curBand = bands.length ? propCurBand(r.name, cfgR) : null;
+    const chip    = card.querySelector('.prop-chip');
+    if (chip) {
+      chip.style.display = curBand ? '' : 'none';
+      if (curBand) {
+        const label = curBand + (bands.length > 1 ? ' ⇄' : '');
+        if (chip.textContent !== label) chip.textContent = label;
+        chip.classList.toggle('prop-chip-multi', bands.length > 1);
+      }
+    }
+    /* Degrees above the rose — the rose stays clean */
+    const curEl = card.querySelector('.rc-cur');
+    const tgtEl = card.querySelector('.rc-tgt');
+    if (curEl) curEl.textContent = r.has_data ? r.az.toFixed(1) + '°' : '—';
+    if (tgtEl) {
+      const t = (r.target >= 0) ? '→ ' + r.target.toFixed(1) + '°' : '';
+      tgtEl.textContent = t;
+      tgtEl.style.display = t ? '' : 'none';
+    }
+    sizeCompassCanvas(cvs);
+    const propDisc = curBand ? propDiscFor(curBand, cvs.width) : null;
+    drawCompass(cvs, r.az, r.target, r.has_data, false, offset, propDisc, true);
   });
+  renderRotorExpand();   /* keep the fullscreen rotor view live */
+  /* Card order follows the rotor order from the server (configurable
+   * with the arrows in Settings → Rotors) */
+  const want = (multiCard ? ['rcard-multi'] : [])
+    .concat(state.rotors.map(r => 'rcard-' + CSS.escape(r.name)));
+  const cur = [...rotorGrid.children].map(c => c.id);
+  if (want.join('|') !== cur.join('|'))
+    want.forEach(id => {
+      const c = document.getElementById(id);
+      if (c) rotorGrid.appendChild(c);
+    });
   const names = state.rotors.map(r => 'rcard-'+CSS.escape(r.name));
   names.push('rcard-multi');   /* never remove the multi card here */
   rotorGrid.querySelectorAll('.card').forEach(c => { if (!names.includes(c.id)) c.remove(); });
 }
 
-/* ─── Settings modal ──────────────────────────────────────────────────── */
-/* Gate: show login first if password is set and we're not yet authenticated */
-function requireAuth(callback) {
-  if (!authRequired || authToken) { callback(); return; }
-  showToast(viewToken ? 'Login as Administrator' : 'Please login first', true);
+/* ─── Fullscreen rotor view (one rotor, mainly for phones) ───────────── */
+let expandedRotor = null;
+
+function showRotorExpand(name) {
+  closeRotorExpand();
+  expandedRotor = name;
+  const ov = document.createElement('div');
+  ov.id = 'rotor-expand';
+  ov.innerHTML = `
+    <div class="rx-head">
+      <span class="rx-name">${ICO_ANTENNA} ${escHtml(name)}</span>
+      <button class="btn-icon rx-close" title="Close">${ICO_CLOSE}</button>
+    </div>
+    <div class="rx-az">
+      <span class="rx-az-cur" id="rx-az-cur">—</span>
+      <span class="rx-az-tgt" id="rx-az-tgt"></span>
+    </div>
+    <div class="rx-canvas-wrap">
+      <canvas id="rx-canvas"></canvas>
+      <button class="prop-chip rx-chip" style="display:none" title="Switch overlay band"></button>
+    </div>
+    <div class="rx-status" id="rx-status"></div>
+    <button class="btn-stop rx-stop">${ICO_STOP} Stop</button>`;
+  document.body.appendChild(ov);
+  const cvs = ov.querySelector('#rx-canvas');
+  cvs.addEventListener('click',    e => onCompassClick(e, cvs, name));
+  cvs.addEventListener('dblclick', e => onCompassDblClick(e, cvs, name));
+  ov.querySelector('.rx-close').addEventListener('click', closeRotorExpand);
+  ov.querySelector('.rx-chip').addEventListener('click', () => propCycleBand(name));
+  ov.querySelector('.rx-stop').addEventListener('click', () => requireControlAuth(() => sendStop(name)));
+  window.addEventListener('resize', sizeRotorExpand);
+  document.addEventListener('keydown', rxEscHandler);
+  document.body.style.overflow = 'hidden';   /* no page scrollbar behind it */
+  sizeRotorExpand();
 }
 
-/* Gate: require control (or admin) login to send GOTO/STOP.
- * Any configured password blocks unauthenticated rotor control. */
-function requireControlAuth(callback) {
-  if (viewToken || authToken) { callback(); return; }           /* already logged in */
-  if (controlRequired || authRequired) {                        /* any password set  */
-    showToast('Please login first', true);
-    return;
+function rxEscHandler(e) { if (e.key === 'Escape') closeRotorExpand(); }
+
+function closeRotorExpand() {
+  expandedRotor = null;
+  const ov = document.getElementById('rotor-expand');
+  if (ov) ov.remove();
+  window.removeEventListener('resize', sizeRotorExpand);
+  document.removeEventListener('keydown', rxEscHandler);
+  document.body.style.overflow = '';
+}
+
+const RX_LANDSCAPE_MQ = '(orientation: landscape) and (max-height: 560px)';
+
+function sizeRotorExpand() {
+  const cvs = document.getElementById('rx-canvas');
+  if (!cvs) return;
+  /* Phone in landscape: rose left at full height, controls in a side column
+   * (same media query as the CSS) */
+  const land = window.matchMedia(RX_LANDSCAPE_MQ).matches;
+  const sz  = land
+    ? Math.max(160, Math.min(window.innerHeight - 24, window.innerWidth * 0.58))
+    : Math.max(200, Math.min(window.innerWidth - 24, window.innerHeight - 210));
+  const dpr = window.devicePixelRatio || 1;
+  cvs.width = cvs.height = Math.round(sz * dpr);
+  cvs.style.width = cvs.style.height = sz + 'px';
+  /* Portrait: readout row spans exactly the rose width (two pills, 50/50);
+   * landscape: it fills the side column */
+  const az = document.querySelector('#rotor-expand .rx-az');
+  if (az) az.style.width = land ? '' : sz + 'px';
+  renderRotorExpand();
+}
+
+function renderRotorExpand() {
+  if (!expandedRotor) return;
+  const cvs = document.getElementById('rx-canvas');
+  if (!cvs) return;
+  const r = state.rotors.find(x => x.name === expandedRotor);
+  if (!r) { closeRotorExpand(); return; }
+  const cfgR    = cfgCache ? (cfgCache.rotors || []).find(cr => cr.name === r.name) : null;
+  const offset  = cfgR ? (cfgR.offset || 0) : 0;
+  const bands   = propEnabled() ? propBandsFor(cfgR) : [];
+  const curBand = bands.length ? propCurBand(r.name, cfgR) : null;
+  drawCompass(cvs, r.az, r.target, r.has_data, false, offset,
+              curBand ? propDiscFor(curBand, cvs.width) : null, true);
+  /* Azimuth readout above the rose (the rose itself stays clean) */
+  const cur = document.getElementById('rx-az-cur');
+  const tgt = document.getElementById('rx-az-tgt');
+  if (cur) cur.textContent = r.has_data ? r.az.toFixed(1) + '°' : '—';
+  if (tgt) {
+    const t = (r.target >= 0) ? '→ ' + r.target.toFixed(1) + '°' : '';
+    tgt.textContent = t;
+    tgt.style.display = t ? '' : 'none';   /* no empty bordered pill */
   }
-  callback();   /* no passwords configured — free access */
+  const chip = document.querySelector('#rotor-expand .rx-chip');
+  if (chip) {
+    chip.style.display = curBand ? '' : 'none';
+    if (curBand) {
+      const label = curBand + (bands.length > 1 ? ' ⇄' : '');
+      if (chip.textContent !== label) chip.textContent = label;
+    }
+  }
+  const st = document.getElementById('rx-status');
+  if (st) st.textContent = !r.has_data ? 'No connection' : (r.moving ? 'Moving…' : '');
 }
 
-document.getElementById('btn-settings').addEventListener('click', () => requireAuth(() => showSettings()));
+/* ─── Settings modal ──────────────────────────────────────────────────── */
+/* Gate: minimum role (0=user 1=manager 2=admin) */
+function requireRole(min, callback) {
+  if (roleLevel() >= min) { callback(); return; }
+  showToast(roleLevel() >= 0
+    ? 'Insufficient permissions — ' + ROLE_NAMES[min] + ' required'
+    : 'Please login first', true);
+}
+
+/* Admin-only actions (account/server/SMTP management, reboot, shutdown) */
+function requireAuth(callback) { requireRole(2, callback); }
+
+/* Restart/reboot/shutdown: admin, or manager when perm_mgr_power is set */
+function canPower() {
+  const r = roleLevel();
+  return r >= 2 || (r === 1 && !!(cfgCache && cfgCache.perm_mgr_power));
+}
+function requirePower(callback) {
+  if (canPower()) { callback(); return; }
+  showToast(roleLevel() >= 0 ? 'Insufficient permissions for restart / reboot / shutdown'
+                             : 'Please login first', true);
+}
+
+/* Gate: any valid login allows rotor control (the server additionally
+ * blocks role 0 while storm correction is active). */
+function requireControlAuth(callback) {
+  if (roleLevel() >= 0) { callback(); return; }
+  showToast('Please login first', true);
+}
+
+document.getElementById('btn-settings').addEventListener('click', () => requireRole(1, () => showSettings()));
 
 async function showSettings() {
   const cfg = await loadConfig();
@@ -2253,6 +3025,8 @@ async function showSettings() {
         <button class="sdlg-tab" data-panel="wind">Meteo</button>
         <button class="sdlg-tab" data-panel="storm">Storm</button>
         <button class="sdlg-tab" data-panel="web">Web</button>
+        <button class="sdlg-tab" data-panel="accounts">Accounts</button>
+        <button class="sdlg-tab" data-panel="smtp">SMTP</button>
       </div>
       <div class="sdlg-body">
         <div class="sdlg-panel active" id="spanel-rotors"></div>
@@ -2260,6 +3034,8 @@ async function showSettings() {
         <div class="sdlg-panel" id="spanel-wind"></div>
         <div class="sdlg-panel" id="spanel-storm"></div>
         <div class="sdlg-panel" id="spanel-web"></div>
+        <div class="sdlg-panel" id="spanel-accounts"></div>
+        <div class="sdlg-panel" id="spanel-smtp"></div>
       </div>
       <div class="sdlg-footer">
         <button class="btn btn-cancel" id="sdlg-cancel">Close</button>
@@ -2267,6 +3043,31 @@ async function showSettings() {
       </div>
     </div>`;
   document.body.appendChild(overlay);
+
+  /* Role gating: a manager (role 1) only gets the settings tabs their
+   * permission checkboxes allow; server, web, accounts and SMTP are
+   * admin territory. */
+  if (roleLevel() < 2) {
+    const hide = ['server', 'web', 'accounts', 'smtp'];
+    if (!cfg.perm_mgr_rotors)    hide.push('rotors');
+    if (!cfg.perm_mgr_meteo)     hide.push('wind');
+    if (!cfg.perm_mgr_storm_cfg) hide.push('storm');
+    for (const p of hide) {
+      overlay.querySelector(`[data-panel="${p}"]`)?.remove();
+      overlay.querySelector('#spanel-' + p)?.remove();
+    }
+    const firstTab = overlay.querySelector('.sdlg-tab');
+    if (!firstTab) {
+      overlay.remove();
+      showToast('No settings permissions — ask an admin', true);
+      return;
+    }
+    /* The default-active (Rotors) tab may have been removed */
+    if (!overlay.querySelector('.sdlg-tab.active')) {
+      firstTab.classList.add('active');
+      overlay.querySelector('#spanel-' + firstTab.dataset.panel).classList.add('active');
+    }
+  }
 
   /* Tab switching */
   overlay.querySelectorAll('.sdlg-tab').forEach(tab => {
@@ -2278,12 +3079,21 @@ async function showSettings() {
     });
   });
 
-  /* Populate panels */
-  buildRotorsPanel(document.getElementById('spanel-rotors'), cfg);
-  buildServerPanel(document.getElementById('spanel-server'), cfg);
-  buildWindPanel(document.getElementById('spanel-wind'), cfg);
-  buildStormPanel(document.getElementById('spanel-storm'), cfg);
-  buildWebPanel(document.getElementById('spanel-web'), cfg);
+  /* Populate panels (only the ones this role may see still exist) */
+  if (document.getElementById('spanel-rotors'))
+    buildRotorsPanel(document.getElementById('spanel-rotors'), cfg);
+  if (document.getElementById('spanel-wind'))
+    buildWindPanel(document.getElementById('spanel-wind'), cfg);
+  if (document.getElementById('spanel-storm'))
+    buildStormPanel(document.getElementById('spanel-storm'), cfg);
+  if (document.getElementById('spanel-server'))
+    buildServerPanel(document.getElementById('spanel-server'), cfg);
+  if (document.getElementById('spanel-web'))
+    buildWebPanel(document.getElementById('spanel-web'), cfg);
+  if (document.getElementById('spanel-accounts'))
+    buildAccountsPanel(document.getElementById('spanel-accounts'), cfg);
+  if (document.getElementById('spanel-smtp'))
+    buildSmtpPanel(document.getElementById('spanel-smtp'), cfg);
 
   /* Close */
   const close = () => overlay.remove();
@@ -2296,6 +3106,7 @@ async function showSettings() {
     const r = await saveConfig(newCfg, true);
     if (r.ok) {
       cfgCache = newCfg;
+      updatePropToggle();
       close();
       if (webPortChanged) {
         showPowerConfirm('Reboot required',
@@ -2319,34 +3130,93 @@ async function showSettings() {
 /* ─── Rotors panel ────────────────────────────────────────────────────── */
 function buildRotorsPanel(el, cfg) {
   const rotors = cfg.rotors || [];
-  let html = '';
+  /* Rebuilds (after rotor add/edit/delete) would wipe unsaved propagation
+   * inputs — carry their current values into cfg first */
+  if (el.querySelector('#pr-en')) {
+    cfg.prop_enabled = el.querySelector('#pr-en').checked ? 1 : 0;
+    cfg.prop_watts   = parseInt(el.querySelector('#pr-watts').value) || 100;
+    cfg.prop_mode    = el.querySelector('#pr-mode').value;
+    cfg.prop_server  = el.querySelector('#pr-server').value.trim();
+  }
+  let html = `<div class="sf-grid" style="margin-bottom:14px">
+    <div class="sf-section">Propagation overlay (VOACAP)</div>
+    <label>Show on rotor compasses</label>
+    <input id="pr-en" type="checkbox"${cfg.prop_enabled ? ' checked' : ''}>
+    <label>TX power</label>
+    <select id="pr-watts">
+      ${[5,10,25,50,100,200,400,800,1500].map(w =>
+        `<option value="${w}"${(cfg.prop_watts||100)==w?' selected':''}>${w} W</option>`).join('')}
+    </select>
+    <label>Mode</label>
+    <select id="pr-mode">
+      ${['CW','SSB','FT8','FT4','WSPR'].map(m =>
+        `<option value="${m}"${(cfg.prop_mode||'CW')===m?' selected':''}>${m}</option>`).join('')}
+    </select>
+    <label>VOACAP server</label>
+    <input id="pr-server" type="text" value="${escHtml(cfg.prop_server||'ohb.hamclock.app')}"
+      placeholder="ohb.hamclock.app">
+    <div class="sf-hint">Public server: <b>ohb.hamclock.app</b> — own server from
+      setup_prop.sh: <b>127.0.0.1:8089</b>. Changing it refreshes all maps.</div>
+    <label>Status</label>
+    <div id="pr-status" class="prop-status">…</div>
+    <div class="sf-hint">Hourly VOACAP coverage maps, centred on the meteo
+      latitude/longitude. Pick a band per rotor (Edit → Band overlay).</div>
+  </div>`;
   if (rotors.length === 0) {
-    html = '<div class="empty-list">No rotors configured yet.</div>';
+    html += '<div class="empty-list">No rotors configured yet.</div>';
   } else {
-    html = '<div class="rotor-list">';
+    html += '<div class="rotor-list">';
     rotors.forEach((r, i) => {
       html += `<div class="rotor-list-item">
         <div><div class="rli-name">${escHtml(r.name)}</div>
           <div class="rli-sub">${escHtml(r.protocol||'YAESU')} · ${r.baud||9600} baud · offset ${r.offset||0}°${r.simulate ? ' · <span style="color:var(--orange)">simulate</span>' : ''}</div>
           <div class="rli-sub" style="font-size:10px;opacity:.6">${escHtml(r.by_path||'—')}${r.by_path ? '  ('+escHtml(r.name)+')' : ''}</div>
         </div>
-        <div style="margin-left:auto;display:flex;gap:6px">
+        <div style="margin-left:auto;display:flex;gap:6px;align-items:center">
+          <button class="btn btn-cancel rl-move" title="Move up" data-up-rotor="${i}"${i === 0 ? ' disabled' : ''}>&#9650;</button>
+          <button class="btn btn-cancel rl-move" title="Move down" data-down-rotor="${i}"${i === rotors.length - 1 ? ' disabled' : ''}>&#9660;</button>
           <button class="btn" style="padding:4px 10px;font-size:12px" data-edit-rotor="${i}">Edit</button>
           <button class="btn btn-cancel" style="padding:4px 10px;font-size:12px;color:var(--red)" data-del-rotor="${i}">Delete</button>
         </div>
       </div>`;
     });
     html += '</div>';
+    html += '<div class="sf-hint" style="margin-top:6px">The order here is the card order on the dashboard — move with the arrows, then Save &amp; restart.</div>';
   }
   html += '<div class="rotor-list-add"><button class="btn" id="btn-add-rotor">+ Add rotor</button></div>';
   el.innerHTML = html;
+  renderPropStatus();
+  propPoll();
 
+  /* Reorder: swap with the neighbour and rebuild (saved with Save & restart) */
+  const swapRotors = (a, b) => {
+    const t = cfg.rotors[a]; cfg.rotors[a] = cfg.rotors[b]; cfg.rotors[b] = t;
+    buildRotorsPanel(el, cfg);
+  };
+  el.querySelectorAll('[data-up-rotor]').forEach(btn => {
+    btn.addEventListener('click', () => {
+      const i = parseInt(btn.dataset.upRotor);
+      if (i > 0) swapRotors(i, i - 1);
+    });
+  });
+  el.querySelectorAll('[data-down-rotor]').forEach(btn => {
+    btn.addEventListener('click', () => {
+      const i = parseInt(btn.dataset.downRotor);
+      if (i < cfg.rotors.length - 1) swapRotors(i, i + 1);
+    });
+  });
   el.querySelectorAll('[data-edit-rotor]').forEach(btn => {
     btn.addEventListener('click', () => {
       const idx = parseInt(btn.dataset.editRotor);
       showRotorEditDialog(cfg.rotors[idx], idx, cfg, (updated, i) => {
         if (i < 0) cfg.rotors.push(updated);
         else cfg.rotors[i] = updated;
+        buildRotorsPanel(el, cfg);
+      }, () => {
+        const nm = cfg.rotors[idx].name;
+        if (!confirm(`Delete rotor "${nm}"?`)) return;
+        cfg.rotors.splice(idx, 1);
+        cfg.num_rotors = cfg.rotors.length;
         buildRotorsPanel(el, cfg);
       });
     });
@@ -2372,11 +3242,18 @@ function buildRotorsPanel(el, cfg) {
 }
 
 /* ─── Rotor edit dialog ───────────────────────────────────────────────── */
-async function showRotorEditDialog(rotor, idx, cfg, onSave) {
+/* onDelete (optional): shown as a Delete button when editing an existing
+ * rotor — deletion lives here instead of on the rotor card itself. */
+/* Amateur bands a rotor's antenna can cover (Edit rotor → Bands) */
+const ANT_BANDS = ['160m','80m','60m','40m','30m','20m','17m','15m','12m','10m',
+                   '6m','4m','2m','70cm','23cm'];
+
+async function showRotorEditDialog(rotor, idx, cfg, onSave, onDelete) {
   const devs = await loadDevices();
   const r = rotor || { name:'', by_path:'', protocol:'YAESU', baud:9600, offset:0,
                        storm_enabled:0, storm_offset:0, always_controllable:0, simulate:0,
-                       return_timeout_min:0, pos_lat:0, pos_lon:0, map_line_len_m:0 };
+                       return_timeout_min:0, pos_lat:0, pos_lon:0, map_line_len_m:0,
+                       prop_band:'', bands:'' };
 
   /* Build device options; mark devices already used by another rotor with [name] */
   let devList = [...devs];
@@ -2463,6 +3340,32 @@ async function showRotorEditDialog(rotor, idx, cfg, onSave) {
           </div>
         </div>
         <div class="re-hint">Return to storm position after this idle time (requires Always controllable + active storm)</div>
+        <div class="re-section">Bands</div>
+        <div class="re-field">
+          <label>Antenna bands</label>
+          <div class="pb-grid">
+            ${ANT_BANDS.map(b => {
+              const on = (r.bands || '').split(',').includes(b);
+              return `<label class="pb-chk"><input type="checkbox" data-bd="${b}"${on ? ' checked' : ''}> ${b}</label>`;
+            }).join('')}
+          </div>
+        </div>
+        <div class="re-hint">Bands this antenna covers. The Windows client selects this rotor
+          when N1MM switches to one of them (Follow N1MM band). None checked: the band
+          overlay bands are used, then the bands in the rotor name (e.g. "10m_40m").</div>
+        <div class="re-section">Propagation</div>
+        <div class="re-field">
+          <label>Band overlay</label>
+          <div class="pb-grid">
+            ${Object.keys(BAND_MHZ).map(b => {
+              const on = (r.prop_band || '').split(',').includes(b);
+              return `<label class="pb-chk"><input type="checkbox" data-pb="${b}"${on ? ' checked' : ''}> ${b}</label>`;
+            }).join('')}
+          </div>
+        </div>
+        <div class="re-hint">Shows the VOACAP coverage map inside the compass (enable the
+          overlay under Settings → Rotors). With more than one band checked, a band
+          button on the card switches between them.</div>
         <div class="re-section">Map</div>
         <div class="re-row">
           <div class="re-field">
@@ -2481,11 +3384,20 @@ async function showRotorEditDialog(rotor, idx, cfg, onSave) {
         <div class="re-hint">Mast GPS position (decimal degrees), and the length of the direction line in km — all shown on the Map tab</div>
       </div>
       <div class="dlg-btns" style="margin-top:16px">
+        ${idx >= 0 && onDelete ? `<button class="btn btn-cancel" id="re-delete"
+          style="margin-right:auto;color:var(--red);border-color:var(--red)">
+          ${ICO_TRASH} Delete</button>` : ''}
         <button class="btn" id="re-save">${idx<0?'Add':'Save'}</button>
         <button class="btn btn-cancel" id="re-cancel">Cancel</button>
       </div>
     </div>`;
   document.body.appendChild(overlay);
+
+  const delBtn = overlay.querySelector('#re-delete');
+  if (delBtn) delBtn.addEventListener('click', () => {
+    overlay.remove();
+    onDelete();
+  });
 
   const sel = overlay.querySelector('#re-device');
 
@@ -2513,6 +3425,10 @@ async function showRotorEditDialog(rotor, idx, cfg, onSave) {
       pos_lat:            parseFloat(overlay.querySelector('#re-pos-lat').value) || 0,
       pos_lon:            parseFloat(overlay.querySelector('#re-pos-lon').value) || 0,
       map_line_len_m:     (parseFloat(overlay.querySelector('#re-line-len').value) * 1000) || 15,
+      prop_band:          [...overlay.querySelectorAll('[data-pb]')]
+                            .filter(c => c.checked).map(c => c.dataset.pb).join(','),
+      bands:              [...overlay.querySelectorAll('[data-bd]')]
+                            .filter(c => c.checked).map(c => c.dataset.bd).join(','),
       serial:             r.serial || ''
     };
     if (!updated.name) { alert('Name is required.'); return; }
@@ -2533,7 +3449,7 @@ async function showRotorDialog(name) {
     if (r.ok) { showToast('Rotor saved. Server restarting…'); }
     else if (r.status===401) showToast('Please login first', true);
     else showToast('Save failed: ' + r.status, true);
-  });
+  }, () => confirmDeleteRotor(name));
 }
 
 async function confirmDeleteRotor(name) {
@@ -2551,6 +3467,9 @@ async function confirmDeleteRotor(name) {
 /* ─── Server panel ────────────────────────────────────────────────────── */
 function buildServerPanel(el, cfg) {
   el.innerHTML = `<div class="sf-grid">
+    <div class="sf-section">Version</div>
+    <label>Software</label>
+    <button class="btn" id="sp-update" style="justify-self:start">Check for updates…</button>
     <div class="sf-section">Network</div>
     <label>Command port</label>    <input id="sp-cmd"     type="number" value="${cfg.cmd_port||12040}">
     <label>Broadcast port 2</label><input id="sp-bcast2"  type="number" value="${cfg.bcast_port2||0}">
@@ -2561,12 +3480,18 @@ function buildServerPanel(el, cfg) {
     <label>Moving interval (ms)</label><input id="sp-mov"   type="number" value="${cfg.moving_ms||200}">
     <div class="sf-section">Log</div>
     <label>Log file</label><span class="sf-readonly">${escHtml(cfg.logfile||'—')}</span>
-    <div class="sf-hint">Server bewaart automatisch de laatste 24 uur; ouder wordt elk uur opgeruimd</div>
+    <div class="sf-hint">The server keeps the last 24 hours automatically; older entries are pruned hourly</div>
     <label>Clear log</label>
     <button class="btn btn-cancel" id="sp-log-clear" style="justify-self:start">Clear history…</button>
     <div class="sf-hint">Removes all entries from the server log file permanently</div>
+    ${roleLevel() >= 2 ? `<div class="sf-section">Reset</div>
+    <label>Defaults</label>
+    <button class="btn btn-cancel" id="sp-reset" style="justify-self:start;color:var(--red)">Reset to defaults…</button>
+    <div class="sf-hint">Wipes rotors, accounts and all other settings</div>` : ''}
   </div>`;
 
+  if (roleLevel() >= 2) el.querySelector('#sp-reset').addEventListener('click', showReset);
+  el.querySelector('#sp-update').addEventListener('click', () => showUpdate());
   el.querySelector('#sp-log-clear').addEventListener('click', () => {
     requireAuth(() => {
       showPowerConfirm(
@@ -2597,102 +3522,121 @@ function makeIntervalOpts(vals, cur) {
   }).join('');
 }
 
+const WIND_SRC_LABELS = {
+  ecowitt:   'Ecowitt (local weather station)',
+  openmeteo: 'Open-Meteo (internet, free)',
+  yrno:      'Yr.no (internet, free)',
+  owm:       'OpenWeatherMap (internet, API key)',
+  wapi:      'WeatherAPI (internet, API key)',
+};
+
 function buildWindPanel(el, cfg) {
-  const src      = cfg.wind_source || 'openmeteo';
-  const fb       = cfg.wind_ecowitt_fallback || '';
   const intvOpts = makeIntervalOpts([5,10,15,30,60], cfg.wind_interval_min||15);
+  const ALL_SRC  = Object.keys(WIND_SRC_LABELS);
 
-  const srcLabels = {
-    openmeteo: 'Open-Meteo (internet, free, no key required)',
-    yrno:      'Yr.no (internet, free, no key required)',
-    owm:       'OpenWeatherMap (internet, API key required)',
-    wapi:      'WeatherAPI (internet, API key required)',
-    ecowitt:   'Ecowitt (local weather station, HTTP push)',
-  };
-  const srcOpts = Object.entries(srcLabels).map(([v,l]) =>
-    `<option value="${v}"${src===v?' selected':''}>${l}</option>`).join('');
-
-  const fbOpts = '<option value=""' + (!fb?' selected':'') + '>Off</option>'
-    + ['openmeteo','yrno','owm','wapi'].map(v =>
-        `<option value="${v}"${fb===v?' selected':''}>${srcLabels[v]}</option>`).join('');
+  /* Enabled sources in priority order: wind_priority CSV, or migrated from
+   * the old wind_source + Ecowitt-fallback pair (pre-2.13 servers) */
+  let enabled = (cfg.wind_priority || '').split(',')
+                  .map(s => s.trim()).filter(s => ALL_SRC.includes(s));
+  if (!enabled.length) {
+    enabled = [ALL_SRC.includes(cfg.wind_source) ? cfg.wind_source : 'openmeteo'];
+    if (cfg.wind_source === 'ecowitt' && ALL_SRC.includes(cfg.wind_ecowitt_fallback))
+      enabled.push(cfg.wind_ecowitt_fallback);
+  }
+  /* Display order: enabled first (priority order), then the unused sources */
+  let order = enabled.concat(ALL_SRC.filter(s => !enabled.includes(s)));
 
   el.innerHTML = `<div class="sf-grid">
-    <div class="sf-section">Wind source</div>
+    <div class="sf-section">Wind monitor</div>
     <label>Enable wind monitor</label>
     <input id="wp-en" type="checkbox"${cfg.wind_enabled?' checked':''}>
-    <label>Source</label><select id="wp-src">${srcOpts}</select>
 
-    <div class="wp-group wp-geo">
-      <label>Latitude</label>
-      <input id="wp-lat" type="number" step="0.0001" value="${cfg.wind_lat||0}">
-      <label>Longitude</label>
-      <input id="wp-lon" type="number" step="0.0001" value="${cfg.wind_lon||0}">
-      <label>Fetch interval</label>
-      <select id="wp-intv">${intvOpts}</select>
-    </div>
+    <div class="sf-section">Source priority</div>
+    <div class="prio-wrap" id="wp-prio"></div>
+    <div class="sf-hint" style="grid-column:1/-1">Checked sources are used, top one first.
+      When a source stops delivering, the next takes over; a higher source that
+      resumes wins back automatically.</div>
+    <label>Fallback after (min)</label>
+    <input id="wp-fbmin" type="number" min="1" value="${cfg.wind_ecowitt_fallback_min||5}">
+    <div class="sf-hint">Minutes without data before the next source takes over</div>
 
-    <div class="wp-group wp-owm" style="display:none">
-      <label>OWM API key</label>
-      <input id="wp-owm" type="text" value="${escHtml(cfg.wind_owm_apikey||'')}">
-    </div>
+    <div class="sf-section">Internet sources — location &amp; interval</div>
+    <label>Latitude</label>
+    <input id="wp-lat" type="number" step="0.0001" value="${cfg.wind_lat||0}">
+    <label>Longitude</label>
+    <input id="wp-lon" type="number" step="0.0001" value="${cfg.wind_lon||0}">
+    <label>Fetch interval</label>
+    <select id="wp-intv">${intvOpts}</select>
+    <div class="sf-hint">Used by Open-Meteo, Yr.no, OpenWeatherMap and WeatherAPI.
+      Open-Meteo and Yr.no need no further settings.</div>
 
-    <div class="wp-group wp-wapi" style="display:none">
-      <label>WAPI API key</label>
-      <input id="wp-wapi" type="text" value="${escHtml(cfg.wind_wapi_apikey||'')}">
-    </div>
+    <div class="sf-section">OpenWeatherMap</div>
+    <label>API key</label>
+    <input id="wp-owm" type="text" value="${escHtml(cfg.wind_owm_apikey||'')}">
+    <div class="sf-hint">Free key via openweathermap.org</div>
 
-    <div class="wp-group wp-serial" style="display:none">
-      <label>Serial device</label>
-      <input id="wp-serial-dev" type="text" value="${escHtml(cfg.wind_serial_device||'')}">
-      <label>Baud rate</label>
-      <select id="wp-serial-baud">
-        ${[1200,2400,4800,9600,19200,38400].map(b =>
-          `<option value="${b}"${(cfg.wind_serial_baud||19200)==b?' selected':''}>${b}</option>`).join('')}
-      </select>
-    </div>
+    <div class="sf-section">WeatherAPI</div>
+    <label>API key</label>
+    <input id="wp-wapi" type="text" value="${escHtml(cfg.wind_wapi_apikey||'')}">
+    <div class="sf-hint">Free key via weatherapi.com</div>
 
-    <div class="wp-group wp-udp" style="display:none">
-      <label>UDP listen port</label>
-      <input id="wp-udp-port" type="number" value="${cfg.wind_udp_port||13030}">
-    </div>
+    <div class="sf-section">Ecowitt</div>
+    <label>Listen port</label>
+    <input id="wp-eco-port" type="number" value="${cfg.wind_ecowitt_port||49199}">
+    <label>PASSKEY</label>
+    <input id="wp-eco-pk" type="text" value="${escHtml(cfg.wind_ecowitt_passkey||'')}">
+    <div class="sf-hint">Leave empty to accept all incoming pushes</div>
+    <label>Wind force correction (%)</label>
+    <input id="wp-eco-corr" type="number" min="50" max="300" value="${cfg.wind_ecowitt_correction||100}">
+    <div class="sf-hint">100 = no correction. Example: reads 3 Bft, actual is 5 Bft → enter 167</div>
 
-    <div class="wp-group wp-ecowitt" style="display:none">
-      <div class="sf-section">Ecowitt</div>
-      <label>Listen port</label>
-      <input id="wp-eco-port" type="number" value="${cfg.wind_ecowitt_port||49199}">
-      <label>PASSKEY</label>
-      <input id="wp-eco-pk" type="text" value="${escHtml(cfg.wind_ecowitt_passkey||'')}">
-      <div class="sf-hint">Leave empty to accept all incoming pushes</div>
-      <label>Fallback source</label>
-      <select id="wp-eco-fb">${fbOpts}</select>
-      <label>Fallback after (min)</label>
-      <input id="wp-eco-fbmin" type="number" value="${cfg.wind_ecowitt_fallback_min||5}">
-      <label>Wind force correction (%)</label>
-      <input id="wp-eco-corr" type="number" min="50" max="300" value="${cfg.wind_ecowitt_correction||100}">
-      <div class="sf-hint">100 = no correction. Example: reads 3 Bft, actual is 5 Bft → enter 167</div>
-      <div class="sf-section">Ecowitt forwarding</div>
-      <label>Forward host</label>
-      <input id="wp-fwd-host" type="text" value="${escHtml(cfg.wind_ecowitt_fwd_host||'')}">
-      <label>Forward port</label>
-      <input id="wp-fwd-port" type="number" value="${cfg.wind_ecowitt_fwd_port||0}">
-      <label>Forward path</label>
-      <input id="wp-fwd-path" type="text" value="${escHtml(cfg.wind_ecowitt_fwd_path||'/')}">
-      <label>Forward PASSKEY</label>
-      <input id="wp-fwd-pk" type="text" value="${escHtml(cfg.wind_ecowitt_fwd_passkey||'')}">
-    </div>
+    <div class="sf-section">Ecowitt forwarding</div>
+    <label>Forward host</label>
+    <input id="wp-fwd-host" type="text" value="${escHtml(cfg.wind_ecowitt_fwd_host||'')}">
+    <label>Forward port</label>
+    <input id="wp-fwd-port" type="number" value="${cfg.wind_ecowitt_fwd_port||0}">
+    <label>Forward path</label>
+    <input id="wp-fwd-path" type="text" value="${escHtml(cfg.wind_ecowitt_fwd_path||'/')}">
+    <label>Forward PASSKEY</label>
+    <input id="wp-fwd-pk" type="text" value="${escHtml(cfg.wind_ecowitt_fwd_passkey||'')}">
   </div>`;
 
-  function updateWindFields() {
-    const s = el.querySelector('#wp-src').value;
-    const geo     = ['openmeteo','yrno','owm','wapi'].includes(s);
-    el.querySelector('.wp-geo').style.display     = geo           ? 'contents' : 'none';
-    el.querySelector('.wp-owm').style.display     = s==='owm'     ? 'contents' : 'none';
-    el.querySelector('.wp-wapi').style.display    = s==='wapi'    ? 'contents' : 'none';
-    el.querySelector('.wp-ecowitt').style.display = s==='ecowitt' ? 'contents' : 'none';
+  function renderPrio() {
+    const wrap = el.querySelector('#wp-prio');
+    const prioCsv = order.filter(s => enabled.includes(s)).join(',');
+    wrap.dataset.prio = prioCsv;
+    let n = 0;
+    wrap.innerHTML = order.map((s, i) => {
+      const on  = enabled.includes(s);
+      const num = on ? ++n : null;
+      return `<div class="prio-row${on ? '' : ' prio-off'}" data-src="${s}">
+        <input type="checkbox" class="prio-use"${on ? ' checked' : ''} title="Use this source">
+        <span class="prio-num">${on ? num : '–'}</span>
+        <span class="prio-name">${WIND_SRC_LABELS[s]}${on && num === 1
+          ? ' <span class="prio-primary">PRIMARY</span>' : ''}</span>
+        <span class="prio-btns">
+          <button type="button" class="prio-up"${i === 0 ? ' disabled' : ''}>▲</button>
+          <button type="button" class="prio-down"${i === order.length-1 ? ' disabled' : ''}>▼</button>
+        </span>
+      </div>`;
+    }).join('');
+    wrap.querySelectorAll('.prio-row').forEach((row, i) => {
+      row.querySelector('.prio-use').addEventListener('change', e => {
+        const s = row.dataset.src;
+        enabled = e.target.checked
+          ? order.filter(x => enabled.includes(x) || x === s)
+          : enabled.filter(x => x !== s);
+        renderPrio();
+      });
+      row.querySelector('.prio-up').addEventListener('click', () => {
+        if (i > 0) { [order[i-1], order[i]] = [order[i], order[i-1]]; renderPrio(); }
+      });
+      row.querySelector('.prio-down').addEventListener('click', () => {
+        if (i < order.length-1) { [order[i], order[i+1]] = [order[i+1], order[i]]; renderPrio(); }
+      });
+    });
   }
-
-  el.querySelector('#wp-src').addEventListener('change', updateWindFields);
-  updateWindFields();
+  renderPrio();
 }
 
 /* ─── Storm panel ─────────────────────────────────────────────────────── */
@@ -2717,55 +3661,16 @@ function buildStormPanel(el, cfg) {
     + '<div class="sf-section">GOTO blocking</div>'
     + '<label>Block manual GOTO</label>'
     + '<input id="stp-blk" type="checkbox"' + (cfg.storm_block_manual ? ' checked' : '') + '>'
-    + '<div class="sf-hint">Blocks N1MM GOTO during storm correction (unless "always controllable" per rotor)</div>'
+    + '<div class="sf-hint">Blocks N1MM GOTO during storm correction (unless "always controllable" per rotor; admin is always allowed)</div>'
     + '</div>';
 }
 
 /* ─── Web panel ───────────────────────────────────────────────────────── */
-async function savePassword(field, value) {
-  const r = await fetch('/api/set-password', {
-    method: 'POST',
-    headers: { 'Content-Type': 'application/json', ...authHeader() },
-    body: JSON.stringify({ field, value })
-  });
-  if (r.ok) {
-    showToast(value === '__clear__' ? 'Password removed.' : 'Password saved.');
-    loadConfig();
-    fetchStatus();  /* refresh lock icon */
-  } else if (r.status === 401) {
-    showToast('Please login first', true);
-  } else {
-    showToast('Error saving password.', true);
-  }
-}
-
-function buildPasswordEntry(el, id, field, isSet, label, hint) {
-  const wrap = document.createElement('div');
-  wrap.className = 'sf-grid';
-  wrap.style.gridColumn = '1/-1';
-  const ph = isSet ? '•••••••• (set — leave blank to keep unchanged)' : 'Leave empty to disable';
-  wrap.innerHTML = `
-    <label class="sf-label">${label}</label>
-    <div class="pw-row">
-      <input id="${id}" type="password" placeholder="${ph}" autocomplete="new-password">
-      <button class="btn pw-save-btn" data-field="${field}">Save</button>
-      ${isSet ? `<button class="btn-clear-pw" data-field="${field}" title="Remove password">${ICO_CLOSE}</button>` : ''}
-    </div>
-    <div class="sf-hint">${hint}</div>`;
-  wrap.querySelector('.pw-save-btn').addEventListener('click', () => {
-    const val = wrap.querySelector(`#${id}`).value;
-    if (!val) { showToast('Enter a new password first.', true); return; }
-    requireAuth(() => savePassword(field, val));
-  });
-  const clr = wrap.querySelector('.btn-clear-pw');
-  if (clr) clr.addEventListener('click', () => {
-    if (confirm('Remove this password?'))
-      requireAuth(() => savePassword(field, '__clear__'));
-  });
-  el.appendChild(wrap);
-}
-
 function buildWebPanel(el, cfg) {
+  /* Legacy passwords: still accepted for login when present (pre-2.14
+   * installs), but no longer manageable here — accounts replace them.
+   * They are cleared automatically once the first admin account exists. */
+  const legacy = cfg.web_password_set || cfg.web_view_password_set;
   el.innerHTML = `<div class="sf-grid">
     <div class="sf-section">Web interface</div>
     <label>Port</label><input id="webp-port" type="number" value="${cfg.web_port||80}">
@@ -2774,19 +3679,246 @@ function buildWebPanel(el, cfg) {
       <input id="webp-timeout" type="number" min="5" max="480" step="5" value="${cfg.session_timeout_min||60}" style="width:70px">
       <span style="font-size:12px;color:var(--text2)">minutes (5–480)</span>
     </div>
-    <div class="sf-section">Control password</div>
+    <div class="sf-section">Access</div>
+    <div class="sf-hint" style="grid-column:1/-1">
+      Access is managed with <b>accounts</b> (Accounts tab).${legacy
+        ? ' Legacy passwords from an earlier version are still active; they are' +
+          ' removed automatically as soon as an admin account is created.'
+        : ''}</div>
   </div>`;
-  const grid = el.querySelector('.sf-grid');
-  buildPasswordEntry(grid, 'webp-vpw', 'web_view_password',
-    cfg.web_view_password_set, 'Control password',
-    'Required to send GOTO/STOP commands. Without this anyone can control rotors.');
-  const sec2 = document.createElement('div');
-  sec2.className = 'sf-section'; sec2.style.gridColumn = '1/-1';
-  sec2.textContent = 'Admin password';
-  grid.appendChild(sec2);
-  buildPasswordEntry(grid, 'webp-pw', 'web_password',
-    cfg.web_password_set, 'Admin password',
-    'Required for settings and storm control. Save with the button on the right.');
+}
+
+/* ─── Accounts panel (admin only) ─────────────────────────────────────── */
+function buildAccountsPanel(el, cfg) {
+  const pc = k => (cfg[k] ? ' checked' : '');
+  el.innerHTML = `<div class="sf-grid">
+    <div class="sf-section">Accounts</div>
+    <div class="sf-hint" style="grid-column:1/-1">
+      <b>Admin</b>: everything · <b>Manager</b> and <b>User</b>: see the
+      permission checkboxes below. New accounts get a temporary password by
+      e-mail — or set one yourself. <b>Edit</b> changes an account's e-mail,
+      role or password.</div>
+    <div class="rotor-list" id="acc-list" style="grid-column:1/-1"></div>
+    <div class="sf-section">Add account</div>
+    <label>Username</label><input id="acc-name" type="text" maxlength="31" autocomplete="off">
+    <label>E-mail</label><input id="acc-email" type="email" autocomplete="off" placeholder="user@example.com">
+    <label>Role</label>
+    <select id="acc-role">
+      <option value="0">User</option>
+      <option value="1">Manager</option>
+      <option value="2">Admin</option>
+    </select>
+    <label>Password</label><input id="acc-pw" type="text" maxlength="63" autocomplete="off"
+      placeholder="(empty = mail a temporary password)" style="font-family:monospace">
+    <label></label><button class="btn" id="acc-add" style="justify-self:start">Add account</button>
+    <div class="sf-hint">With a password the account is created directly and ready to
+      log in. Left empty, a temporary password is e-mailed (SMTP tab must be
+      enabled) — without mailing it is shown here once.</div>
+
+    <div class="sf-section">Manager permissions</div>
+    <label>Storm mode on/off/activate</label><input id="pm-storm-toggle" type="checkbox"${pc('perm_mgr_storm_toggle')}>
+    <label>Edit rotor settings</label><input id="pm-rotors" type="checkbox"${pc('perm_mgr_rotors')}>
+    <label>Edit meteo settings</label><input id="pm-meteo" type="checkbox"${pc('perm_mgr_meteo')}>
+    <label>Edit storm settings</label><input id="pm-storm-cfg" type="checkbox"${pc('perm_mgr_storm_cfg')}>
+    <label>Rotor control during storm</label><input id="pm-storm-control" type="checkbox"${pc('perm_mgr_storm_control')}>
+    <label>Clear server log</label><input id="pm-logclear" type="checkbox"${pc('perm_mgr_logclear')}>
+    <label>Restart / reboot / shutdown</label><input id="pm-power" type="checkbox"${pc('perm_mgr_power')}>
+
+    <div class="sf-section">User permissions</div>
+    <label>Rotor control</label><input id="pu-control" type="checkbox"${pc('perm_user_control')}>
+    <label>Rotor control during storm</label><input id="pu-storm" type="checkbox"${pc('perm_user_storm')}>
+    <div class="sf-hint" style="grid-column:1/-1">Permissions apply per role (not per
+      account) and are saved with “Save &amp; restart server”.</div>
+  </div>`;
+
+  async function userAction(payload) {
+    const r = await fetch('/api/users', { method: 'POST',
+      headers: {'Content-Type':'application/json', ...authHeader()},
+      body: JSON.stringify(payload) });
+    if (r.status === 401) { sessionExpired(); return null; }
+    if (!r.ok) { showToast('Account action failed (' + r.status + ')', true); return null; }
+    return r.json();
+  }
+
+  function showTempPw(name, d) {
+    if (d.mailed) { showToast('Mail sent to the account’s e-mail address'); return; }
+    const dlg = document.createElement('div');
+    dlg.className = 'dlg-overlay';
+    dlg.style.zIndex = '460';
+    dlg.innerHTML = `
+      <div class="dlg">
+        <h3>Temporary password</h3>
+        <p style="font-size:13px;color:var(--text2);margin-bottom:10px">
+          No mail was sent (SMTP disabled or no e-mail address). Pass this
+          temporary password on to <b>${escHtml(name)}</b> — it must be
+          changed at first login and is shown only once.</p>
+        <div style="font-family:monospace;font-size:20px;font-weight:700;
+             text-align:center;background:var(--bg);border:1px solid var(--border);
+             border-radius:6px;padding:12px">${escHtml(d.temp_pw || '')}</div>
+        <div class="dlg-btns"><button class="btn" id="tpw-ok">OK</button></div>
+      </div>`;
+    document.body.appendChild(dlg);
+    dlg.querySelector('#tpw-ok').addEventListener('click', () => dlg.remove());
+  }
+
+  async function refresh() {
+    let users = [];
+    try {
+      const r = await fetch('/api/users', { headers: authHeader() });
+      /* Stale token (e.g. web service restarted): the accounts still exist —
+       * show the login screen instead of a misleading empty list */
+      if (r.status === 401) { sessionExpired(); return; }
+      if (r.ok) { const d = await r.json(); users = d.users || d; }
+    } catch (e) {}
+    const list = el.querySelector('#acc-list');
+    list.innerHTML = users.length ? ''
+      : '<div class="empty-list">No accounts yet</div>';
+    users.forEach(u => {
+      const row = document.createElement('div');
+      row.className = 'rotor-list-item';
+      row.innerHTML = `
+        <div style="flex:1;min-width:0">
+          <div class="rli-name">${escHtml(u.name)}
+            <span class="prio-primary">${ROLE_NAMES[u.role] || '?'}</span>
+            ${u.must_change ? '<span class="prio-primary" style="background:var(--orange)">TEMP PW</span>' : ''}
+          </div>
+          <div class="rli-sub">${u.email ? escHtml(u.email) : '(no e-mail)'}</div>
+        </div>
+        <button class="btn pw-save-btn acc-edit" title="Edit e-mail, role or password">Edit</button>
+        <button class="btn pw-save-btn acc-reset" title="Mail a new temporary password">Reset PW</button>
+        <button class="btn-clear-pw acc-del">Delete</button>`;
+      row.querySelector('.acc-edit').addEventListener('click', () => showEditAccount(u));
+      row.querySelector('.acc-reset').addEventListener('click', async () => {
+        if (!confirm(`Reset the password of '${u.name}' and mail a new temporary one?`)) return;
+        const d = await userAction({action:'reset', name:u.name});
+        if (d) { showTempPw(u.name, d); refresh(); }
+      });
+      row.querySelector('.acc-del').addEventListener('click', async () => {
+        if (confirm(`Delete account '${u.name}'?`) &&
+            await userAction({action:'delete', name:u.name})) refresh();
+      });
+      list.appendChild(row);
+    });
+  }
+
+  /* Edit dialog: e-mail, role and (optionally) a manually set password */
+  function showEditAccount(u) {
+    const dlg = document.createElement('div');
+    dlg.className = 'dlg-overlay';
+    dlg.style.zIndex = '460';
+    dlg.innerHTML = `
+      <div class="dlg" style="max-width:380px">
+        <h3>Edit account — ${escHtml(u.name)}</h3>
+        <div class="sf-grid">
+          <label>E-mail</label><input id="ea-email" type="email" autocomplete="off"
+            value="${escHtml(u.email || '')}" placeholder="user@example.com">
+          <label>Role</label>
+          <select id="ea-role">
+            ${[0,1,2].map(n => `<option value="${n}"${u.role===n?' selected':''}>${ROLE_NAMES[n]}</option>`).join('')}
+          </select>
+          <label>New password</label><input id="ea-pw" type="text" maxlength="63"
+            autocomplete="off" placeholder="(unchanged)" style="font-family:monospace">
+        </div>
+        <div class="pw-error" id="ea-error"></div>
+        <div class="dlg-btns">
+          <button class="btn btn-cancel" id="ea-cancel">Cancel</button>
+          <button class="btn" id="ea-save">Save</button>
+        </div>
+      </div>`;
+    document.body.appendChild(dlg);
+    dlg.querySelector('#ea-cancel').addEventListener('click', () => dlg.remove());
+    dlg.querySelector('#ea-save').addEventListener('click', async () => {
+      const email = dlg.querySelector('#ea-email').value.trim();
+      const role  = parseInt(dlg.querySelector('#ea-role').value);
+      const pw    = dlg.querySelector('#ea-pw').value;
+      const err   = dlg.querySelector('#ea-error');
+      if (pw && pw.length < 4) { err.textContent = 'Password too short (min. 4 characters)'; return; }
+      const payload = {action:'update', name:u.name, role, email};
+      if (pw) payload.password = pw;
+      if (await userAction(payload)) {
+        dlg.remove();
+        showToast(`Account '${u.name}' updated`);
+        refresh();
+      }
+    });
+  }
+
+  el.querySelector('#acc-add').addEventListener('click', async () => {
+    const name  = el.querySelector('#acc-name').value.trim();
+    const email = el.querySelector('#acc-email').value.trim();
+    const role  = parseInt(el.querySelector('#acc-role').value);
+    const pw    = el.querySelector('#acc-pw').value;
+    if (!name) { showToast('Username is required', true); return; }
+    if (pw && pw.length < 4) { showToast('Password too short (min. 4 characters)', true); return; }
+    const payload = {action:'add', name, email, role};
+    if (pw) payload.password = pw;
+    const d = await userAction(payload);
+    if (d) {
+      el.querySelector('#acc-name').value  = '';
+      el.querySelector('#acc-email').value = '';
+      el.querySelector('#acc-pw').value    = '';
+      if (pw) showToast(`Account '${name}' created`);
+      else    showTempPw(name, d);
+      refresh();
+    }
+  });
+
+  refresh();
+}
+
+/* ─── SMTP panel (admin only) ─────────────────────────────────────────── */
+function buildSmtpPanel(el, cfg) {
+  el.innerHTML = `<div class="sf-grid">
+    <div class="sf-section">SMTP server</div>
+    <label>Enable mail notifications</label>
+    <input id="sm-en" type="checkbox"${cfg.smtp_enabled?' checked':''}>
+    <label>Host</label><input id="sm-host" type="text" value="${escHtml(cfg.smtp_host||'')}" placeholder="smtp.example.com">
+    <label>Port</label><input id="sm-port" type="number" value="${cfg.smtp_port||587}">
+    <label>Security</label>
+    <select id="sm-sec">
+      ${['starttls','ssl','none'].map(s =>
+        `<option value="${s}"${(cfg.smtp_security||'starttls')===s?' selected':''}>${s.toUpperCase()}</option>`).join('')}
+    </select>
+    <label>Username</label><input id="sm-user" type="text" value="${escHtml(cfg.smtp_user||'')}" autocomplete="off">
+    <label>Password</label><input id="sm-pass" type="password" autocomplete="new-password"
+      placeholder="${cfg.smtp_pass_set ? '(unchanged)' : ''}">
+    <label>From</label><input id="sm-from" type="text" value="${escHtml(cfg.smtp_from||'')}">
+    <div class="sf-hint">Empty = username</div>
+    <label>To</label><input id="sm-to" type="text" value="${escHtml(cfg.smtp_to||'')}">
+    <div class="sf-hint">Comma-separated recipients</div>
+    <div class="sf-section">Links in mails</div>
+    <label>Server URL</label><input id="sm-url" type="text"
+      value="${escHtml(cfg.web_base_url||'')}" placeholder="${escHtml(location.origin)}">
+    <div class="sf-hint">Public address of this dashboard, e.g. http://yourdomain.com
+      or https://www.yourdomain.com:8080 — added as a login/dashboard link to all mails</div>
+    <div class="sf-section">Send mail on</div>
+    <label>Storm correction on/off</label><input id="sm-ev-storm" type="checkbox"${cfg.smtp_ev_storm?' checked':''}>
+    <label>Wind source fallback</label><input id="sm-ev-fb" type="checkbox"${cfg.smtp_ev_fallback?' checked':''}>
+    <label>Rotor connection lost/restored</label><input id="sm-ev-rotor" type="checkbox"${cfg.smtp_ev_rotor?' checked':''}>
+    <label>Server start</label><input id="sm-ev-start" type="checkbox"${cfg.smtp_ev_start?' checked':''}>
+    <div class="sf-section">Test</div>
+    <label></label><button class="btn" id="sm-test" style="justify-self:start">Send test mail</button>
+    <div class="sf-hint" id="sm-test-result" style="grid-column:1/-1"></div>
+  </div>`;
+
+  el.querySelector('#sm-test').addEventListener('click', async () => {
+    const v = id => el.querySelector('#'+id).value;
+    const res = el.querySelector('#sm-test-result');
+    res.textContent = 'Sending test mail…';
+    try {
+      const r = await fetch('/api/smtp-test', { method: 'POST',
+        headers: {'Content-Type':'application/json', ...authHeader()},
+        body: JSON.stringify({
+          smtp_host: v('sm-host'), smtp_port: parseInt(v('sm-port'))||587,
+          smtp_security: v('sm-sec'), smtp_user: v('sm-user'),
+          smtp_pass: v('sm-pass'), smtp_from: v('sm-from'), smtp_to: v('sm-to') })});
+      const d = r.ok ? await r.json() : {ok:0, detail:'HTTP '+r.status};
+      res.textContent = d.ok ? '✓ Test mail sent — check the inbox'
+                             : '✗ Failed: ' + (d.detail || d.error || 'unknown error');
+    } catch (e) {
+      res.textContent = '✗ Failed: ' + e;
+    }
+  });
 }
 
 /* ─── Collect all settings from the modal ────────────────────────────── */
@@ -2804,21 +3936,23 @@ function collectSettings(overlay, baseCfg) {
     idle_ms:      gi('sp-idle')  || 1000,
     moving_ms:    gi('sp-mov')   || 200,
     logfile:      baseCfg.logfile || '',
-    /* Wind */
+    /* Wind — priority list (CSV, highest first) kept in #wp-prio dataset */
     wind_enabled:             gc('wp-en'),
-    wind_source:              g('wp-src')        || 'openmeteo',
+    wind_priority:            (overlay.querySelector('#wp-prio') || {dataset:{}}).dataset.prio || 'openmeteo',
+    wind_source:              (((overlay.querySelector('#wp-prio') || {dataset:{}}).dataset.prio
+                                || 'openmeteo').split(',')[0]) || 'openmeteo',
     wind_lat:                 gf('wp-lat'),
     wind_lon:                 gf('wp-lon'),
     wind_interval_min:        gi('wp-intv')       || 15,
     wind_owm_apikey:          g('wp-owm'),
     wind_wapi_apikey:         g('wp-wapi'),
-    wind_serial_device:       g('wp-serial-dev'),
-    wind_serial_baud:         gi('wp-serial-baud') || 19200,
-    wind_udp_port:            gi('wp-udp-port'),
+    wind_serial_device:       baseCfg.wind_serial_device || '',
+    wind_serial_baud:         baseCfg.wind_serial_baud   || 19200,
+    wind_udp_port:            baseCfg.wind_udp_port      || 0,
     wind_ecowitt_port:        gi('wp-eco-port')   || 49199,
     wind_ecowitt_passkey:     g('wp-eco-pk'),
-    wind_ecowitt_fallback:    g('wp-eco-fb'),
-    wind_ecowitt_fallback_min:gi('wp-eco-fbmin')  || 5,
+    wind_ecowitt_fallback:    '',   /* replaced by wind_priority */
+    wind_ecowitt_fallback_min:gi('wp-fbmin')      || 5,
     wind_ecowitt_correction:  gi('wp-eco-corr')   || 100,
     wind_ecowitt_fwd_host:    g('wp-fwd-host'),
     wind_ecowitt_fwd_port:    gi('wp-fwd-port'),
@@ -2836,7 +3970,42 @@ function collectSettings(overlay, baseCfg) {
     /* passwords are saved separately via their own Save buttons */
     /* Rotors — managed in rotors panel, already in baseCfg */
     num_rotors: baseCfg.rotors ? baseCfg.rotors.length : baseCfg.num_rotors
-  });
+  },
+  /* Propagation overlay — only when the Rotors panel exists */
+  overlay.querySelector('#pr-en') ? {
+    prop_enabled: gc('pr-en'),
+    prop_watts:   gi('pr-watts') || 100,
+    prop_mode:    g('pr-mode') || 'CW',
+    prop_server:  g('pr-server').trim() || 'ohb.hamclock.app',
+  } : {},
+  /* Role permissions — only when the (admin-only) Accounts panel exists */
+  overlay.querySelector('#pm-storm-toggle') ? {
+    perm_mgr_storm_toggle:  gc('pm-storm-toggle'),
+    perm_mgr_rotors:        gc('pm-rotors'),
+    perm_mgr_meteo:         gc('pm-meteo'),
+    perm_mgr_storm_cfg:     gc('pm-storm-cfg'),
+    perm_mgr_storm_control: gc('pm-storm-control'),
+    perm_mgr_logclear:      gc('pm-logclear'),
+    perm_mgr_power:         gc('pm-power'),
+    perm_user_control:      gc('pu-control'),
+    perm_user_storm:        gc('pu-storm'),
+  } : {},
+  /* SMTP — only when the (admin-only) panel exists; empty password = keep stored */
+  overlay.querySelector('#sm-host') ? {
+    smtp_enabled:     gc('sm-en'),
+    smtp_host:        g('sm-host'),
+    smtp_port:        gi('sm-port') || 587,
+    smtp_security:    g('sm-sec') || 'starttls',
+    smtp_user:        g('sm-user'),
+    smtp_pass:        g('sm-pass'),
+    smtp_from:        g('sm-from'),
+    smtp_to:          g('sm-to'),
+    web_base_url:     g('sm-url').trim(),
+    smtp_ev_storm:    gc('sm-ev-storm'),
+    smtp_ev_fallback: gc('sm-ev-fb'),
+    smtp_ev_rotor:    gc('sm-ev-rotor'),
+    smtp_ev_start:    gc('sm-ev-start'),
+  } : {});
 }
 
 /* ─── Toast notification ──────────────────────────────────────────────── */
@@ -2856,6 +4025,9 @@ function applyTheme(light) {
   document.body.classList.toggle('light', light);
   const btn = document.getElementById('btn-theme');
   if (btn) btn.innerHTML = light ? ICO_MOON : ICO_SUN;
+  /* Keep the mobile browser chrome (address bar) in the theme colour */
+  const meta = document.getElementById('meta-theme');
+  if (meta) meta.content = light ? '#ffffff' : '#252525';
 }
 
 (function initTheme() {
@@ -2866,6 +4038,7 @@ function applyTheme(light) {
 })();
 
 document.getElementById('btn-log').addEventListener('click', () => toggleLogPanel());
+document.getElementById('prop-toggle-cb').addEventListener('change', e => setPropOn(e.target.checked));
 
 document.getElementById('btn-theme').addEventListener('click', () => {
   const light = !document.body.classList.contains('light');
@@ -2877,70 +4050,158 @@ document.getElementById('btn-theme').addEventListener('click', () => {
   if (activeTab() === 'map') renderActiveMap();
 });
 
-/* ─── Combined menu (⏻ button) ───────────────────────────────────────── */
-document.getElementById('btn-menu').addEventListener('click', () => {
+/* ─── Header menus ───────────────────────────────────────────────────────
+ * Desktop: dedicated account (👤) and power (⏻) buttons, each with its own
+ * small menu. Mobile: the hamburger bundles everything. */
+function openHeaderMenu(anchorBtn, html) {
   const existing = document.getElementById('main-menu-popup');
-  if (existing) { existing.remove(); return; }
-  showMainMenu();
-});
-
-function showMainMenu() {
+  if (existing) {
+    const same = existing.dataset.anchor === anchorBtn.id;
+    existing.remove();
+    if (same) return null;              /* second click on same button = toggle off */
+  }
   const popup = document.createElement('div');
   popup.id = 'main-menu-popup';
   popup.className = 'power-popup';
-
-  const isControl = !!(viewToken || authToken);
-  const isAdmin   = !!authToken;
-  const hasAnyPw  = controlRequired || authRequired;
-
-  /* Build menu items based on state */
-  let items = '';
-  if (hasAnyPw && !isControl)
-    items += `<button class="pp-btn pp-login"  id="mm-login">${ICO_LOGIN} Login</button>`;
-  if (isControl)
-    items += `<button class="pp-btn pp-logout" id="mm-logout">${ICO_LOGOUT} Logout</button>`;
-  items += `<div class="pp-divider"></div>`;
-  items += `<button class="pp-btn pp-reboot"   id="mm-reboot">${ICO_REBOOT} Reboot</button>`;
-  items += `<button class="pp-btn pp-shutdown" id="mm-shutdown">${ICO_SHUTDOWN} Shutdown</button>`;
-
-  popup.innerHTML = items;
+  popup.dataset.anchor = anchorBtn.id;
+  popup.innerHTML = html;
   document.body.appendChild(popup);
-
-  const btn = document.getElementById('btn-menu');
-  const rect = btn.getBoundingClientRect();
+  const rect = anchorBtn.getBoundingClientRect();
   popup.style.top   = (rect.bottom + 6) + 'px';
-  popup.style.right = (window.innerWidth - rect.right) + 'px';
+  popup.style.right = Math.max(6, window.innerWidth - rect.right) + 'px';
+  setTimeout(() => document.addEventListener('click', function h(e) {
+    if (!popup.contains(e.target) &&
+        !e.target.closest('#btn-power,#btn-account,#btn-hamburger')) popup.remove();
+    document.removeEventListener('click', h);
+  }), 10);
+  return popup;
+}
 
-  const close = () => popup.remove();
+/* Account section: signed-in header + change password + logout, or login */
+function accountItemsHtml() {
+  const isControl = !!(viewToken || authToken);
+  const hasAnyPw  = controlRequired || authRequired;
+  let items = '';
+  if (isControl) {
+    items += `<div class="pp-user">${ICO_USER} <b>${escHtml(userName || 'Logged in')}</b>` +
+             `<span class="pp-role">${ROLE_NAMES[userRole] || 'User'}</span></div>`;
+    items += `<button class="pp-btn" id="mm-chpw">${ICO_LOCK} Change password</button>`;
+    items += `<button class="pp-btn pp-logout" id="mm-logout">${ICO_LOGOUT} Logout</button>`;
+  } else if (hasAnyPw) {
+    items += `<button class="pp-btn pp-login" id="mm-login">${ICO_LOGIN} Login</button>`;
+  }
+  return items;
+}
 
-  popup.querySelector('#mm-login')?.addEventListener('click', () => { close(); showLogin(null, '', false, true); });
+function wireAccountItems(popup, close) {
+  popup.querySelector('#mm-login')?.addEventListener('click', () => {
+    close(); showLogin(null, '', false, true);
+  });
+  popup.querySelector('#mm-chpw')?.addEventListener('click', () => {
+    close(); showChangePassword(false);
+  });
   popup.querySelector('#mm-logout')?.addEventListener('click', () => {
     close();
-    authToken = ''; viewToken = '';
-    sessionStorage.removeItem('auth_token');
-    sessionStorage.removeItem('view_token');
+    authToken = ''; viewToken = ''; userRole = -1; userName = '';
+    clearAuthStorage();
     location.reload();
   });
-  popup.querySelector('#mm-reboot').addEventListener('click', () => {
+}
+
+/* Power section: restart rotor service / reboot / shutdown (admin only) */
+function powerItemsHtml() {
+  return `<button class="pp-btn pp-restart"  id="mm-restart">${ICO_RESTART} Restart server</button>` +
+         `<button class="pp-btn pp-reboot"   id="mm-reboot">${ICO_REBOOT} Reboot system</button>` +
+         `<button class="pp-btn pp-shutdown" id="mm-shutdown">${ICO_SHUTDOWN} Shutdown system</button>`;
+}
+
+function wirePowerItems(popup, close) {
+  popup.querySelector('#mm-restart')?.addEventListener('click', () => {
     close();
-    requireAuth(() => showPowerConfirm('Reboot', 'Reboot the system?', async () => {
+    requirePower(() => showPowerConfirm('Restart server',
+      'Restart the rotor server service? The web interface stays up.', async () => {
+      await fetch('/api/restart', { method:'POST', headers: authHeader() });
+      showToast('Restarting server…');
+    }));
+  });
+  popup.querySelector('#mm-reboot')?.addEventListener('click', () => {
+    close();
+    requirePower(() => showPowerConfirm('Reboot', 'Reboot the system?', async () => {
       await fetch('/api/reboot', { method:'POST', headers: authHeader() });
       showToast('Rebooting…');
     }));
   });
-  popup.querySelector('#mm-shutdown').addEventListener('click', () => {
+  popup.querySelector('#mm-shutdown')?.addEventListener('click', () => {
     close();
-    requireAuth(() => showPowerConfirm('Shutdown', 'Shut down the system?', async () => {
+    requirePower(() => showPowerConfirm('Shutdown', 'Shut down the system?', async () => {
       await fetch('/api/shutdown', { method:'POST', headers: authHeader() });
       showToast('Shutting down…');
     }));
   });
-
-  setTimeout(() => document.addEventListener('click', function h(e) {
-    if (!popup.contains(e.target) && e.target.id !== 'btn-menu') { close(); }
-    document.removeEventListener('click', h);
-  }), 10);
 }
+
+/* Desktop account button: open login directly when logged out */
+document.getElementById('btn-account').addEventListener('click', () => {
+  const isControl = !!(viewToken || authToken);
+  const hasAnyPw  = controlRequired || authRequired;
+  if (!isControl) {
+    document.getElementById('main-menu-popup')?.remove();
+    if (hasAnyPw) showLogin(null, '', false, true);
+    else showToast('No accounts configured — everyone has full access');
+    return;
+  }
+  const popup = openHeaderMenu(document.getElementById('btn-account'), accountItemsHtml());
+  if (popup) wireAccountItems(popup, () => popup.remove());
+});
+
+/* Desktop power button */
+document.getElementById('btn-power').addEventListener('click', () => {
+  /* Button stays visible as connection indicator; the menu needs canPower() */
+  if (!canPower()) {
+    document.getElementById('main-menu-popup')?.remove();
+    requirePower(() => {});             /* shows the matching toast */
+    return;
+  }
+  const popup = openHeaderMenu(document.getElementById('btn-power'), powerItemsHtml());
+  if (popup) wirePowerItems(popup, () => popup.remove());
+});
+
+/* Mobile hamburger: one menu bundling log / theme / settings + account + power */
+document.getElementById('btn-hamburger').addEventListener('click', () => {
+  const light = document.body.classList.contains('light');
+  let items = '';
+  if (canSeeLog())
+    items += `<button class="pp-btn" id="mm-log">${ICO_TERMINAL} Server log</button>`;
+  items += `<button class="pp-btn" id="mm-theme">${light ? ICO_MOON + ' Dark theme'
+                                                         : ICO_SUN  + ' Light theme'}</button>`;
+  if (roleLevel() >= 1)
+    items += `<button class="pp-btn" id="mm-settings">${ICO_GEAR} Settings</button>`;
+  if (propConfigured())
+    items += `<button class="pp-btn" id="mm-prop">${ICO_ANTENNA} VOACAP overlay: ${propOn ? 'on' : 'off'}</button>`;
+  if (pwaPrompt)
+    items += `<button class="pp-btn" id="mm-install">${ICO_DOWNLOAD} Install app</button>`;
+  if (updateWaits())
+    items += `<button class="pp-btn btn-update" id="mm-update">Update</button>`;
+  const acc = accountItemsHtml();
+  if (acc) items += `<div class="pp-divider"></div>` + acc;
+  if (canPower()) items += `<div class="pp-divider"></div>` + powerItemsHtml();
+
+  const popup = openHeaderMenu(document.getElementById('btn-hamburger'), items);
+  if (!popup) return;
+  const close = () => popup.remove();
+  popup.querySelector('#mm-log')?.addEventListener('click', () => { close(); toggleLogPanel(); });
+  popup.querySelector('#mm-theme')?.addEventListener('click', () => {
+    close(); document.getElementById('btn-theme').click();
+  });
+  popup.querySelector('#mm-install')?.addEventListener('click', () => { close(); installApp(); });
+  popup.querySelector('#mm-update')?.addEventListener('click', () => { close(); showUpdate(); });
+  popup.querySelector('#mm-prop')?.addEventListener('click', () => { close(); setPropOn(!propOn); });
+  popup.querySelector('#mm-settings')?.addEventListener('click', () => {
+    close(); document.getElementById('btn-settings').click();
+  });
+  wireAccountItems(popup, close);
+  wirePowerItems(popup, close);
+});
 
 function showPowerConfirm(title, message, onConfirm) {
   const dlg = document.createElement('div');
@@ -2964,13 +4225,187 @@ function authHeader() {
   return tok ? { 'Authorization': 'Bearer ' + tok } : {};
 }
 
+/* ─── Reset to defaults ──────────────────────────────────────────────── */
+function showReset() {
+  document.getElementById('dlg-reset')?.remove();
+  const dlg = document.createElement('div');
+  dlg.className = 'dlg-overlay';
+  dlg.id = 'dlg-reset';
+  dlg.innerHTML = `
+    <div class="dlg">
+      <h3>Reset to defaults</h3>
+      <p class="upd-text" role="status">This permanently wipes all rotors, accounts, settings, weather history
+        and the log. It cannot be undone. The software and its version stay.<br><br>
+        On the Raspberry Pi image the network settings are wiped as well and the setup wizard opens again.
+        On other installations everybody has full access until you create an account.</p>
+      <label class="upd-text" for="reset-word">Type RESET to confirm</label>
+      <input id="reset-word" type="text" autocomplete="off" autocapitalize="characters" style="width:100%;
+        margin:6px 0 14px;padding:8px;background:var(--bg);color:var(--text);border:1px solid var(--border);border-radius:5px">
+      <div class="dlg-btns">
+        <button class="btn reset-go" style="background:var(--red);border-color:var(--red);color:#fff" disabled>Reset</button>
+        <button class="btn btn-cancel reset-close">Cancel</button>
+      </div>
+    </div>`;
+  document.body.appendChild(dlg);
+  const word = dlg.querySelector('#reset-word'), go = dlg.querySelector('.reset-go');
+  const text = dlg.querySelector('.upd-text');
+  dlg.querySelector('.reset-close').addEventListener('click', () => dlg.remove());
+  word.addEventListener('input', () => { go.disabled = word.value.trim() !== 'RESET'; });
+  word.focus();
+  go.addEventListener('click', async () => {
+    go.disabled = true;
+    try {
+      const r = await fetch('/api/reset', { method: 'POST', headers: authHeader(),
+                                            body: JSON.stringify({ confirm: word.value.trim() }) });
+      if (!r.ok) {
+        text.textContent = r.status === 401 ? 'Admin login required' : await r.text();
+        go.disabled = false;
+        return;
+      }
+      const wizard = (await r.json()).wizard;
+      dlg.querySelector('label').remove(); word.remove(); go.remove();
+      dlg.querySelector('.reset-close').remove();
+      clearAuthStorage();
+      if (wizard) {
+        text.innerHTML = 'Resetting. The Pi restarts and the setup wizard opens in a few minutes:<br><br>' +
+          'With a network cable: <b>http://rotorserver.local/</b><br>' +
+          'Without: Wi-Fi network <b>RotorServer-Setup</b>, password <b>rotorserver</b>';
+      } else {
+        text.textContent = 'Resetting… This page reloads by itself.';
+        setTimeout(() => location.reload(), 12000);
+      }
+    } catch (e) { text.textContent = 'The server cannot be reached.'; go.disabled = false; }
+  });
+}
+
+/* ─── Software update ─────────────────────────────────────────────────────
+ * The server looks for a newer version every 6 hours. While there is one,
+ * "Update" blinks in the menu bar (admins only, they can install it). */
+const UPDATE_NOTES = 'https://raw.githubusercontent.com/PA5DJ/rotorserver/main/CHANGELOG.md';
+let updateInfo = null;
+
+function updateWaits() { return roleLevel() >= 2 && !!(updateInfo && updateInfo.available); }
+
+function updateUpdateBtn() {
+  const btn = document.getElementById('btn-update');
+  if (btn) btn.style.display = updateWaits() ? '' : 'none';
+  document.getElementById('btn-hamburger')?.classList.toggle('btn-update-waits', updateWaits());
+}
+
+async function fetchUpdate(check) {
+  const r = await fetch('/api/update' + (check ? '?check=1' : ''), { headers: authHeader() });
+  if (!r.ok) throw new Error('HTTP ' + r.status);
+  updateInfo = await r.json();
+  updateUpdateBtn();
+  return updateInfo;
+}
+
+function versionNewer(a, b) {
+  const x = a.split('.').map(Number), y = b.split('.').map(Number);
+  for (let i = 0; i < 3; i++) if ((x[i] || 0) !== (y[i] || 0)) return (x[i] || 0) > (y[i] || 0);
+  return false;
+}
+
+/* CHANGELOG.md: "## 2.17.0" headings with "- " items; only the newer versions */
+function updateNotesHtml(text, installed) {
+  let html = '', show = false, list = false;
+  const endList = () => { if (list) html += '</ul>'; list = false; };
+  for (const line of text.split(/\r?\n/)) {
+    const h = line.match(/^## (\d+\.\d+\.\d+)/);
+    if (h) {
+      endList();
+      show = versionNewer(h[1], installed);
+      if (show) html += `<b>Version ${h[1]}</b>`;
+    } else if (show && line.startsWith('- ')) {
+      if (!list) html += '<ul>';
+      list = true;
+      html += `<li>${escHtml(line.slice(2))}</li>`;
+    }
+  }
+  endList();
+  return html;
+}
+
+async function showUpdate() {
+  if (roleLevel() < 2) { showToast('Admin login required', true); return; }
+  document.getElementById('dlg-update')?.remove();
+  const dlg = document.createElement('div');
+  dlg.className = 'dlg-overlay';
+  dlg.id = 'dlg-update';
+  dlg.innerHTML = `
+    <div class="dlg">
+      <h3>Update</h3>
+      <p class="upd-text" role="status">Looking for a new version…</p>
+      <div class="upd-notes"></div>
+      <progress class="upd-bar" max="100" aria-label="Progress of the update" style="display:none"></progress>
+      <div class="dlg-btns">
+        <button class="btn upd-go" style="display:none">Install</button>
+        <button class="btn btn-cancel upd-close">Close</button>
+      </div>
+    </div>`;
+  document.body.appendChild(dlg);
+  const text = dlg.querySelector('.upd-text'), go = dlg.querySelector('.upd-go');
+  const notes = dlg.querySelector('.upd-notes'), bar = dlg.querySelector('.upd-bar');
+  dlg.querySelector('.upd-close').addEventListener('click', () => dlg.remove());
+
+  const follow = async () => {
+    if (!dlg.isConnected) return;
+    go.style.display = 'none';
+    notes.innerHTML = '';
+    bar.style.display = '';
+    let u = null;
+    try { u = await fetchUpdate(false); } catch (e) { /* restarting right now */ }
+    if (u && u.failed) {
+      bar.style.display = 'none';
+      go.style.display = u.available ? '' : 'none';
+      text.textContent = 'The update failed: ' + (u.step || 'unknown reason');
+      return;
+    }
+    if (u) {
+      bar.value = u.percent;
+      text.textContent = u.percent >= 100 ? 'The update is finished.' : `${u.step || 'Starting'}… (${u.percent}%)`;
+      if (u.percent >= 100) { setTimeout(() => location.reload(), 2500); return; }
+    }
+    setTimeout(follow, 1000);
+  };
+
+  go.addEventListener('click', async () => {
+    go.style.display = 'none';
+    try {
+      const r = await fetch('/api/update', { method: 'POST', headers: authHeader() });
+      if (r.ok) { follow(); return; }
+      text.textContent = r.status === 401 ? 'Please login first' : await r.text();
+    } catch (e) { text.textContent = 'The server cannot be reached.'; }
+    go.style.display = '';
+  });
+
+  let u;
+  try { u = await fetchUpdate(true); }
+  catch (e) { text.textContent = 'The server cannot be reached.'; return; }
+  if (!u.failed && u.percent > 0 && u.percent < 100) { follow(); return; }
+  if (!u.check_ok) { text.textContent = `Installed: ${u.version}. GitHub cannot be reached right now.`; return; }
+  if (!u.available) { text.textContent = `You have the newest version, ${u.version}.`; return; }
+  text.textContent = `Installed: ${u.version}. New: ${u.newest}. Settings and accounts are kept. ` +
+    'The rotor server restarts during the update.' +
+    (u.possible ? '' : ' The updater is not installed on this machine yet: run update.sh once by hand.');
+  go.style.display = u.possible ? '' : 'none';
+  try {
+    const r = await fetch(UPDATE_NOTES);
+    if (r.ok) notes.innerHTML = updateNotesHtml(await r.text(), u.version);
+  } catch (e) { /* no list of changes: the update still works */ }
+}
+
+document.getElementById('btn-update').addEventListener('click', showUpdate);
+fetchUpdate(false).catch(() => {});
+setTimeout(() => fetchUpdate(false).catch(() => {}), 60 * 1000);
+setInterval(() => fetchUpdate(false).catch(() => {}), 15 * 60 * 1000);
+
 /* ─── Session heartbeat ──────────────────────────────────────────────── */
 /* Sends a lightweight request every 10 minutes to keep the token alive.
  * On 401 (idle timeout expired): clear tokens and show login screen. */
 function sessionExpired() {
-  authToken = ''; viewToken = '';
-  sessionStorage.removeItem('auth_token');
-  sessionStorage.removeItem('view_token');
+  authToken = ''; viewToken = ''; userRole = -1; userName = '';
+  clearAuthStorage();
   showToast('Session expired — please log in again', true);
   setTimeout(() => location.reload(), 2000);
 }
@@ -3002,11 +4437,225 @@ setInterval(heartbeat, 10 * 60 * 1000); /* every 10 minutes */
   }
 })();
 
+/* ─── First-run setup ─────────────────────────────────────────────────── */
+/* Shown once when no authentication is configured at all: create the first
+ * admin account (or skip and keep the dashboard open for everyone). */
+function showFirstRunSetup() {
+  const dlg = document.createElement('div');
+  dlg.className = 'dlg-overlay';
+  dlg.style.zIndex = '450';
+  dlg.innerHTML = `
+    <div class="dlg" style="max-width:380px">
+      <h3>Welcome — first-time setup</h3>
+      <p style="font-size:13px;color:var(--text2);margin-bottom:12px">
+        No accounts or passwords are configured yet, so everyone on the network
+        has full admin access. Create an <b>admin account</b> to secure this
+        rotor server (more accounts and roles can be added later under
+        Settings → Accounts).</p>
+      <input id="fr-name" type="text" placeholder="Admin username" autocomplete="off"
+             style="margin-bottom:8px">
+      <input id="fr-email" type="email" placeholder="E-mail address (for password recovery)"
+             autocomplete="off" style="margin-bottom:8px">
+      <input id="fr-pw" type="password" placeholder="Password" autocomplete="new-password">
+      <div style="height:8px"></div>
+      <input id="fr-pw2" type="password" placeholder="Repeat password" autocomplete="new-password">
+      <div class="pw-error" id="fr-error"></div>
+      <div class="dlg-btns">
+        <button class="btn btn-cancel" id="fr-skip">Skip — keep open</button>
+        <button class="btn" id="fr-create">Create admin account</button>
+      </div>
+    </div>`;
+  document.body.appendChild(dlg);
+
+  dlg.querySelector('#fr-skip').addEventListener('click', () => {
+    localStorage.setItem('setup_skipped', '1');
+    dlg.remove();
+  });
+  dlg.querySelector('#fr-create').addEventListener('click', async () => {
+    const name  = dlg.querySelector('#fr-name').value.trim();
+    const email = dlg.querySelector('#fr-email').value.trim();
+    const pw    = dlg.querySelector('#fr-pw').value;
+    const pw2   = dlg.querySelector('#fr-pw2').value;
+    const err   = dlg.querySelector('#fr-error');
+    if (!name || !pw) { err.textContent = 'Username and password are required'; return; }
+    if (!email || !email.includes('@')) {
+      err.textContent = 'A valid e-mail address is required (password recovery)'; return;
+    }
+    if (pw !== pw2)   { err.textContent = 'Passwords do not match'; return; }
+    const r = await fetch('/api/users', { method: 'POST',
+      headers: {'Content-Type':'application/json'},
+      body: JSON.stringify({action:'add', name, email, role:2, password: pw}) });
+    if (!r.ok) { err.textContent = 'Could not create account (' + r.status + ')'; return; }
+    /* Log straight in with the new account */
+    const lr = await fetch('/api/login', { method: 'POST',
+      headers: {'Content-Type':'application/json'},
+      body: JSON.stringify({username: name, password: pw}) });
+    if (lr.ok) {
+      const d = await lr.json();
+      userRole = d.role; viewToken = d.token; authToken = d.token;
+      sessionStorage.setItem('user_role', String(d.role));
+      sessionStorage.setItem('view_token', d.token);
+      sessionStorage.setItem('auth_token', d.token);
+    }
+    dlg.remove();
+    showToast('Admin account created — logged in as ' + name);
+    fetchStatus();
+    /* No mail settings yet? Offer to configure SMTP right away — password
+     * resets and notifications depend on it. */
+    const cfg = await loadConfig();
+    if (cfg && (!cfg.smtp_enabled || !cfg.smtp_host))
+      showSmtpSetup(cfg, email);
+  });
+}
+
+/* ─── First-run SMTP setup popup ──────────────────────────────────────── */
+function showSmtpSetup(cfg, adminEmail) {
+  const dlg = document.createElement('div');
+  dlg.className = 'dlg-overlay';
+  dlg.style.zIndex = '450';
+  dlg.innerHTML = `
+    <div class="dlg" style="max-width:420px;width:min(420px,92vw)">
+      <h3>Set up mail (SMTP)</h3>
+      <p style="font-size:13px;color:var(--text2);margin-bottom:12px">
+        Mail is used for account passwords, password recovery and storm/rotor
+        notifications. You can change this later under Settings → SMTP.</p>
+      <div class="sf-grid">
+        <label>Host</label><input id="fs-host" type="text" placeholder="smtp.example.com">
+        <label>Port</label><input id="fs-port" type="number" value="587">
+        <label>Security</label>
+        <select id="fs-sec">
+          <option value="starttls" selected>STARTTLS</option>
+          <option value="ssl">SSL</option>
+          <option value="none">NONE</option>
+        </select>
+        <label>Username</label><input id="fs-user" type="text" autocomplete="off">
+        <label>Password</label><input id="fs-pass" type="password" autocomplete="new-password">
+        <label>From</label><input id="fs-from" type="text" placeholder="(empty = username)">
+        <label>Notify to</label><input id="fs-to" type="text" value="${escHtml(adminEmail || '')}">
+        <label>Server URL</label><input id="fs-url" type="text"
+          value="${escHtml((cfg && cfg.web_base_url) || location.origin)}">
+      </div>
+      <div class="sf-hint" style="margin-top:4px">The server URL is added as a
+        login link to account and notification mails.</div>
+      <div class="pw-error" id="fs-error"></div>
+      <div class="dlg-btns">
+        <button class="btn btn-cancel" id="fs-skip">Skip for now</button>
+        <button class="btn btn-cancel" id="fs-test">Test</button>
+        <button class="btn" id="fs-save">Save</button>
+      </div>
+    </div>`;
+  document.body.appendChild(dlg);
+  const v = id => dlg.querySelector('#' + id).value;
+  const smtpFields = () => ({
+    smtp_enabled: 1,
+    smtp_host: v('fs-host').trim(),
+    smtp_port: parseInt(v('fs-port')) || 587,
+    smtp_security: v('fs-sec'),
+    smtp_user: v('fs-user').trim(),
+    smtp_pass: v('fs-pass'),
+    smtp_from: v('fs-from').trim(),
+    smtp_to:   v('fs-to').trim(),
+    web_base_url: v('fs-url').trim(),
+  });
+  dlg.querySelector('#fs-skip').addEventListener('click', () => dlg.remove());
+  dlg.querySelector('#fs-test').addEventListener('click', async () => {
+    const err = dlg.querySelector('#fs-error');
+    err.textContent = 'Sending test mail…';
+    try {
+      const r = await fetch('/api/smtp-test', { method: 'POST',
+        headers: {'Content-Type':'application/json', ...authHeader()},
+        body: JSON.stringify(smtpFields()) });
+      const d = r.ok ? await r.json() : {ok:0, detail:'HTTP ' + r.status};
+      err.textContent = d.ok ? '✓ Test mail sent' : '✗ ' + (d.detail || 'failed');
+    } catch (e) { err.textContent = '✗ ' + e; }
+  });
+  dlg.querySelector('#fs-save').addEventListener('click', async () => {
+    const err = dlg.querySelector('#fs-error');
+    const f = smtpFields();
+    if (!f.smtp_host || !f.smtp_to) { err.textContent = 'Host and recipient are required'; return; }
+    const base = cfgCache || cfg || await loadConfig() || {};
+    const r = await saveConfig(Object.assign({}, base, f, {
+      num_rotors: base.rotors ? base.rotors.length : base.num_rotors || 0
+    }), true);
+    if (r.ok) {
+      dlg.remove();
+      showToast('SMTP configured — server restarting…');
+    } else {
+      err.textContent = 'Could not save (' + r.status + ')';
+    }
+  });
+}
+
+/* ─── Install as app (PWA) ───────────────────────────────────────────────
+ * Over HTTPS (or localhost) Chrome fires beforeinstallprompt → we show our
+ * own install banner. Over plain HTTP on the LAN Chrome won't, so Android
+ * users get a banner explaining "⋮ → Add to home screen" instead.
+ * "Later" hides the banner for 14 days (localStorage pwa_dismissed). */
+let pwaPrompt = null;
+const PWA_SNOOZE_MS = 14 * 24 * 3600 * 1000;
+
+function pwaIsInstalled() {
+  return window.matchMedia('(display-mode: standalone)').matches ||
+         window.navigator.standalone === true;
+}
+
+function pwaSnoozed() {
+  try { return Date.now() - (parseInt(localStorage.getItem('pwa_dismissed')) || 0) < PWA_SNOOZE_MS; }
+  catch (e) { return false; }
+}
+
+function showInstallBanner(manual) {
+  if (pwaIsInstalled() || pwaSnoozed() || document.getElementById('pwa-banner')) return;
+  const b = document.createElement('div');
+  b.id = 'pwa-banner';
+  b.className = 'pwa-banner';
+  b.innerHTML = `<img src="icons/icon-192.png" alt="">
+    <div class="pwa-text"><b>Install N1MM Rotor app</b>
+      <span>${manual ? 'Chrome menu ⋮ → <b>Add to home screen</b>'
+                     : 'Open the rotor control as an app from your home screen'}</span></div>
+    ${manual ? '' : '<button class="btn" id="pwa-install">Install</button>'}
+    <button class="btn btn-cancel" id="pwa-later">Later</button>`;
+  document.body.appendChild(b);
+  b.querySelector('#pwa-later').onclick = () => {
+    try { localStorage.setItem('pwa_dismissed', String(Date.now())); } catch (e) {}
+    b.remove();
+  };
+  b.querySelector('#pwa-install')?.addEventListener('click', installApp);
+}
+
+async function installApp() {
+  document.getElementById('pwa-banner')?.remove();
+  if (!pwaPrompt) { showToast('Use the browser menu → Add to home screen'); return; }
+  pwaPrompt.prompt();
+  await pwaPrompt.userChoice.catch(() => {});
+  pwaPrompt = null;
+}
+
+window.addEventListener('beforeinstallprompt', e => {
+  e.preventDefault();                 /* use our own banner instead of the mini-infobar */
+  pwaPrompt = e;
+  showInstallBanner(false);
+});
+window.addEventListener('appinstalled', () => {
+  pwaPrompt = null;
+  document.getElementById('pwa-banner')?.remove();
+  showToast('App installed');
+});
+
+if ('serviceWorker' in navigator && window.isSecureContext)
+  navigator.serviceWorker.register('/sw.js').catch(e => console.warn('SW register:', e));
+else if (/Android/i.test(navigator.userAgent))
+  setTimeout(() => showInstallBanner(true), 3000);
+
 /* ─── Boot ───────────────────────────────────────────────────────────── */
 async function boot() {
   await fetchStatus();
   document.body.classList.remove('not-ready');
+  updateLogoutBtn();
   connectSSE();
   loadConfig();
+  /* First run: nothing configured and not skipped before → setup wizard */
+  if (!authRequired && !controlRequired && !localStorage.getItem('setup_skipped'))
+    showFirstRunSetup();
 }
 boot();

@@ -1,0 +1,7 @@
+[Unit]
+Description=Reset N1MM Rotor Server to its defaults
+
+[Service]
+Type=oneshot
+ExecStart=/usr/local/lib/n1mm_rotor_server/factory-reset.sh --yes
+ExecStopPost=/bin/rm -f /etc/n1mm_rotor_server/reset.request

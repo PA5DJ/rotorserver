@@ -37,7 +37,8 @@ WEB=n1mm_rotor_web
 
 # ── Step 1: Install build dependencies ────────────────────────────────────────
 info "Step 1/7 — Installing build dependencies"
-apt-get install -y gcc make curl libcap2-bin
+apt-get update
+apt-get install -y gcc make curl libcap2-bin zlib1g-dev
 ok "Dependencies installed"
 echo ""
 
@@ -79,7 +80,9 @@ install -d -m 755 "$WWW_DIR"
 install -m 644 www/index.html "$WWW_DIR/"
 install -m 644 www/style.css  "$WWW_DIR/"
 install -m 644 www/app.js     "$WWW_DIR/"
+install -m 644 www/sw.js www/manifest.webmanifest "$WWW_DIR/"
 cp -r www/vendor "$WWW_DIR/"
+cp -r www/icons "$WWW_DIR/"
 ok "Web UI files installed to $WWW_DIR"
 
 # Log file
@@ -155,9 +158,16 @@ StandardError=journal
 WantedBy=multi-user.target
 EOF
 
+# Update and reset from the web interface: scripts + systemd units
+install -d -m 755 /usr/local/lib/n1mm_rotor_server
+install -m 755 selfupdate.sh factory-reset.sh /usr/local/lib/n1mm_rotor_server/
+install -m 644 n1mm_rotor_update.path n1mm_rotor_update.service \
+    n1mm_rotor_reset.path n1mm_rotor_reset.service "$SVC_DIR/"
+
 systemctl daemon-reload
 systemctl enable "$TARGET"
 systemctl enable "$WEB"
+systemctl enable n1mm_rotor_update.path n1mm_rotor_reset.path
 ok "Services installed and enabled"
 echo ""
 
@@ -165,6 +175,7 @@ echo ""
 info "Starting services"
 systemctl start --no-block "$TARGET" || true
 systemctl start --no-block "$WEB"    || true
+systemctl start --no-block n1mm_rotor_update.path n1mm_rotor_reset.path || true
 sleep 2
 if systemctl is-active --quiet "$TARGET" 2>/dev/null; then
     ok "$TARGET running"
@@ -203,4 +214,23 @@ if [ -n "$IP" ]; then
     echo ""
 fi
 echo " Open the web interface to add rotors and configure the server."
+echo ""
+
+# ── Optional extras ────────────────────────────────────────────────────────────
+echo "------------------------------"
+echo " Optional extras:"
+echo ""
+if [ -f "$(dirname "$0")/setup_prop.sh" ]; then
+    echo " * Local VOACAP propagation server — the compass propagation overlay"
+    echo "   fully self-hosted, independent of the public OHB server."
+    read -r -p "$(echo -e "${YELLOW}   Install it now? [y/N] ${NC}")" PROP_YN
+    if [[ "$PROP_YN" =~ ^[Yy]$ ]]; then
+        bash "$(dirname "$0")/setup_prop.sh"
+    else
+        echo -e "   Later: ${BOLD}sudo bash setup_prop.sh${NC}"
+    fi
+    echo ""
+fi
+echo -e " * HTTPS with a free Let's Encrypt certificate (needs a public domain"
+echo -e "   + port forwards 80/443): ${BOLD}sudo bash setup_ssl.sh <domain> [email]${NC}"
 echo ""

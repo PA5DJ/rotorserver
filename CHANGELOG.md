@@ -1,0 +1,14 @@
+# Changelog
+
+Shown in the web interface when an update is available. One `## x.y.z` heading per
+version, newest first, with `- ` items on one line.
+
+## 2.17.1
+- VOACAP: Settings and the log show whether the server runs, also while the overlay is off
+
+## 2.17.0
+- VOACAP: see whether the server runs and which band it is calculating, in the menu bar and under Settings, Rotors
+- VOACAP: calculations, results and errors are in the server log
+- VOACAP: a new map is shown as soon as it is ready
+- Updates: "Update" blinks in the menu bar when there is a new version, install it with one click
+- Settings, Server: "Reset to defaults" wipes all settings

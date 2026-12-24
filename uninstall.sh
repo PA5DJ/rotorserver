@@ -72,6 +72,9 @@ for SVC in "$WEB" "$TARGET"; do
     fi
     rm -f "$SVC_DIR/$SVC.service"
 done
+systemctl disable --now n1mm_rotor_update.path n1mm_rotor_reset.path 2>/dev/null || true
+rm -f /etc/systemd/system/n1mm_rotor_{update,reset}.{path,service}
+rm -rf /usr/local/lib/n1mm_rotor_server
 systemctl daemon-reload
 ok "Service files removed"
 echo ""

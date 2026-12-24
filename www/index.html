@@ -2,10 +2,19 @@
 <html lang="en">
 <head>
 <meta charset="utf-8">
-<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="theme-color" id="meta-theme" content="#252525">
 <title>N1MM Rotor Server</title>
+<!-- Installable web app (PWA): manifest + icons, service worker in app.js -->
+<link rel="manifest" href="manifest.webmanifest">
+<link rel="apple-touch-icon" href="icons/apple-touch-icon.png">
+<meta name="mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-title" content="Rotor">
 <link rel="icon" type="image/svg+xml" href="data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'><circle cx='16' cy='16' r='15' fill='%23222'/><line x1='16' y1='16' x2='16' y2='4' stroke='%2300aaff' stroke-width='2.5' stroke-linecap='round'/><circle cx='16' cy='16' r='3' fill='%2300aaff'/></svg>">
-<link rel="stylesheet" href="style.css">
+<!-- ?v= cache-buster: bump together with the server VERSION so browsers
+     pick up new UI code after an update without a hard refresh -->
+<link rel="stylesheet" href="style.css?v=2.16.0">
 <link rel="stylesheet" href="vendor/leaflet/leaflet.css">
 </head>
 <body class="not-ready">
@@ -21,10 +30,14 @@
     <span id="header-info" class="header-info"></span>
   </div>
   <div class="header-right">
-    <button id="btn-log"     class="btn-icon" title="Server log"><svg viewBox="0 0 18 18" width="15" height="15" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"><rect x="2" y="3" width="14" height="12" rx="2"/><polyline points="5,7 7,9 5,11"/><line x1="9" y1="11" x2="13" y2="11"/></svg></button>
+    <button id="btn-update" class="btn-update" title="A new version is ready" style="display:none">Update</button>
+    <label id="prop-toggle" class="prop-toggle" title="VOACAP propagation overlay on/off" style="display:none"><input type="checkbox" id="prop-toggle-cb"><span class="pt-track"></span><span class="pt-label">VOACAP</span><span id="prop-state" class="prop-state"></span></label>
+    <button id="btn-log"     class="btn-icon" title="Server log" style="display:none"><svg viewBox="0 0 18 18" width="15" height="15" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"><rect x="2" y="3" width="14" height="12" rx="2"/><polyline points="5,7 7,9 5,11"/><line x1="9" y1="11" x2="13" y2="11"/></svg></button>
     <button id="btn-theme"   class="btn-icon" title="Toggle theme"><svg viewBox="0 0 18 18" width="15" height="15" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round"><circle cx="9" cy="9" r="3.2"/><line x1="9" y1="1.5" x2="9" y2="3.2"/><line x1="9" y1="14.8" x2="9" y2="16.5"/><line x1="1.5" y1="9" x2="3.2" y2="9"/><line x1="14.8" y1="9" x2="16.5" y2="9"/><line x1="3.4" y1="3.4" x2="4.6" y2="4.6"/><line x1="13.4" y1="13.4" x2="14.6" y2="14.6"/><line x1="14.6" y1="3.4" x2="13.4" y2="4.6"/><line x1="4.6" y1="13.4" x2="3.4" y2="14.6"/></svg></button>
-    <button id="btn-menu"    class="btn-icon" title="Menu"><svg viewBox="0 0 18 18" width="17" height="17" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M9 2v6"/><path d="M5.5 4.2A6 6 0 1 0 12.5 4.2"/></svg></button>
-    <button id="btn-settings" class="btn-icon" title="Settings"><svg viewBox="0 0 18 18" width="15" height="15" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"><path d="M13.5 2a3 3 0 0 0-2.1 5.1L3.1 15.4a1 1 0 0 0 1.4 1.4l8.3-8.3A3 3 0 1 0 13.5 2z"/><circle cx="13.5" cy="4.5" r=".8" fill="currentColor" stroke="none"/></svg></button>
+    <button id="btn-settings" class="btn-icon" title="Settings" style="display:none"><svg viewBox="0 0 24 24" width="15" height="15" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="3"/><path d="M19.4 15a1.65 1.65 0 0 0 .33 1.82l.06.06a2 2 0 0 1 0 2.83 2 2 0 0 1-2.83 0l-.06-.06a1.65 1.65 0 0 0-1.82-.33 1.65 1.65 0 0 0-1 1.51V21a2 2 0 0 1-2 2 2 2 0 0 1-2-2v-.09A1.65 1.65 0 0 0 9 19.4a1.65 1.65 0 0 0-1.82.33l-.06.06a2 2 0 0 1-2.83 0 2 2 0 0 1 0-2.83l.06-.06a1.65 1.65 0 0 0 .33-1.82 1.65 1.65 0 0 0-1.51-1H3a2 2 0 0 1-2-2 2 2 0 0 1 2-2h.09A1.65 1.65 0 0 0 4.6 9a1.65 1.65 0 0 0-.33-1.82l-.06-.06a2 2 0 0 1 0-2.83 2 2 0 0 1 2.83 0l.06.06a1.65 1.65 0 0 0 1.82.33H9a1.65 1.65 0 0 0 1-1.51V3a2 2 0 0 1 2-2 2 2 0 0 1 2 2v.09a1.65 1.65 0 0 0 1 1.51 1.65 1.65 0 0 0 1.82-.33l.06-.06a2 2 0 0 1 2.83 0 2 2 0 0 1 0 2.83l-.06.06a1.65 1.65 0 0 0-.33 1.82V9a1.65 1.65 0 0 0 1.51 1H21a2 2 0 0 1 2 2 2 2 0 0 1-2 2h-.09a1.65 1.65 0 0 0-1.51 1z"/></svg></button>
+    <button id="btn-account" class="btn-icon" title="Login"><svg viewBox="0 0 18 18" width="15" height="15" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round"><circle cx="9" cy="5.8" r="3"/><path d="M3.2 15.5a5.8 5.8 0 0 1 11.6 0"/></svg></button>
+    <button id="btn-power"   class="btn-icon" title="Power"><svg viewBox="0 0 18 18" width="17" height="17" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M9 2v6"/><path d="M5.5 4.2A6 6 0 1 0 12.5 4.2"/></svg></button>
+    <button id="btn-hamburger" class="btn-icon" title="Menu"><svg viewBox="0 0 18 18" width="17" height="17" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><line x1="3" y1="4.5" x2="15" y2="4.5"/><line x1="3" y1="9" x2="15" y2="9"/><line x1="3" y1="13.5" x2="15" y2="13.5"/></svg></button>
   </div>
 </header>
 
@@ -72,8 +85,14 @@
 <div id="dlg-login" class="dlg-overlay" style="display:none">
   <div class="dlg">
     <h3>Login</h3>
+    <input id="user-input" type="text" placeholder="Username"
+           autocomplete="username" style="margin-bottom:8px">
     <input id="pw-input" type="password" placeholder="Password" autocomplete="current-password">
     <div id="pw-error" class="pw-error"></div>
+    <div class="login-opts">
+      <label class="remember-lbl"><input id="pw-remember" type="checkbox"> Remember me</label>
+      <a href="#" id="pw-forgot">Forgot password?</a>
+    </div>
     <div class="dlg-btns">
       <button class="btn" id="btn-login-ok">Login</button>
       <button class="btn btn-cancel" id="btn-login-cancel">Cancel</button>
@@ -98,6 +117,6 @@
 </div>
 
 <script src="vendor/leaflet/leaflet.js"></script>
-<script src="app.js"></script>
+<script src="app.js?v=2.17.1"></script>
 </body>
 </html>

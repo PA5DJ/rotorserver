@@ -28,12 +28,12 @@
   --log-scroll:   #2a2a2a;
 }
 body.light {
-  --bg:       #f0f2f5;
+  --bg:       #dfe5ee;
   --bg2:      #ffffff;
   --card-bg:  #ffffff;
   --text:     #1a1a2e;
-  --text2:    #5a6a80;
-  --border:   #d0d8e8;
+  --text2:    #51627c;
+  --border:   #b9c6da;
   --compass-needle: #e94560;
   --compass-target: #2980b9;
   /* Log panel */
@@ -48,8 +48,9 @@ body.light {
   --log-hover:    #e8e8e8;
   --log-scroll:   #bbbbbb;
 }
+html { -webkit-text-size-adjust: 100%; }
 body { background: var(--bg); color: var(--text); font-family: 'Segoe UI', system-ui, sans-serif;
-       font-size: 14px; min-height: 100vh; }
+       font-size: 14px; min-height: 100vh; -webkit-tap-highlight-color: transparent; }
 body.not-ready > *:not(.view-login-screen) { visibility: hidden; }
 
 /* ─── Header ──────────────────────────────────────────────────────────── */
@@ -75,19 +76,105 @@ header { display: grid; grid-template-columns: auto 1fr auto; align-items: cente
 .tab-content.active { display: block; }
 
 /* ─── Card grid ───────────────────────────────────────────────────────── */
-.card-grid { display: flex; flex-wrap: wrap; gap: 16px; }
+/* Responsive grid: as many 240px-plus columns as fit, stretched to fill the
+ * row — multi-column on desktop, automatically one column on phones. */
+.card-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(240px, 1fr));
+             gap: 16px; }
 .card { background: var(--card-bg); border: 1px solid var(--border); border-radius: var(--radius);
-        padding: 14px; width: 240px; min-width: 240px; max-width: 240px;
-        flex: 0 0 240px; overflow: hidden;
+        padding: 14px; min-width: 0; overflow: hidden;
         display: flex; flex-direction: column; }
+body.light .card { box-shadow: 0 2px 10px rgba(26, 26, 46, .10); }
 .card-title { font-size: 13px; font-weight: 700; letter-spacing: .5px; text-transform: uppercase;
-              color: var(--text2); margin-bottom: 10px; display: flex; align-items: center;
+              color: var(--text); margin-bottom: 10px; display: flex; align-items: center;
               justify-content: space-between; }
 .card-title .badge { font-size: 10px; padding: 2px 6px; border-radius: 10px;
                      background: var(--bg2); color: var(--text2); letter-spacing: 0; text-transform: none; }
 
 /* ─── Compass ─────────────────────────────────────────────────────────── */
-.compass-wrap { display: flex; justify-content: center; margin: 6px 0 4px; }
+.compass-wrap { display: flex; justify-content: center; margin: 6px 0 4px; position: relative; }
+
+/* Azimuth readout above the rose + offset line below it.
+ * The two pills share the full rose width, 50/50, identical styling. */
+.rcard-az { display: flex; align-items: stretch; gap: 8px; margin: 2px 0 4px; }
+.rcard-az span { flex: 1 1 0; display: inline-flex; align-items: center;
+                 justify-content: center; background: var(--bg2);
+                 border-radius: 8px; padding: 4px 6px;
+                 font-size: 18px; font-weight: bold; }
+.rc-cur { color: var(--orange); border: 1.5px solid var(--orange); }
+.rc-tgt { color: var(--blue);   border: 1.5px solid var(--blue); }
+
+/* Fixed card layout: the Stop button is always pinned to the card bottom
+ * (cards in one grid row stretch to equal height) */
+.card .btn-stop { margin-top: auto; }
+.rcard-status { margin-bottom: 6px; }
+
+/* Propagation band chip (bottom-right of the compass; click = next band) */
+.prop-chip { position: absolute; right: 2px; bottom: 2px; z-index: 2;
+             background: var(--bg2); border: 1px solid var(--border);
+             color: var(--text2); border-radius: 10px; padding: 2px 9px;
+             font-size: 11px; cursor: default; }
+.prop-chip-multi, .rx-chip { cursor: pointer; }
+.prop-chip-multi:hover, .rx-chip:hover { color: var(--text); border-color: var(--blue); }
+
+/* Fullscreen single-rotor view */
+#rotor-expand { position: fixed; inset: 0; z-index: 350; background: var(--bg);
+  display: flex; flex-direction: column; align-items: center;
+  padding: calc(10px + env(safe-area-inset-top)) 12px
+           calc(12px + env(safe-area-inset-bottom)); }
+.rx-head { width: 100%; max-width: 640px; display: flex; align-items: center;
+           justify-content: space-between; gap: 10px; margin-bottom: 10px; }
+.rx-name { display: flex; align-items: center; gap: 10px; font-weight: bold;
+           font-size: 19px; background: var(--bg2); border: 1px solid var(--border);
+           border-radius: 10px; padding: 7px 18px; min-width: 0; }
+.rx-name svg { color: var(--blue); flex-shrink: 0; }
+.rx-close { background: var(--bg2); border: 1px solid var(--border);
+            border-radius: 50%; width: 38px; height: 38px; flex-shrink: 0;
+            display: flex; align-items: center; justify-content: center; }
+.rx-close:hover { color: var(--red); border-color: var(--red); }
+.rx-status  { background: var(--bg2); border: 1px solid var(--border);
+              border-radius: 10px; padding: 3px 14px; min-height: 0; }
+.rx-status:empty { visibility: hidden; }
+/* Fullscreen readout: two identical pills sharing the rose width 50/50
+ * (sizeRotorExpand sets the row width to the canvas width) */
+.rx-az      { display: flex; align-items: stretch; gap: 10px; margin: 2px 0 8px; }
+.rx-az span { flex: 1 1 0; display: flex; align-items: center;
+              justify-content: center; background: var(--bg2);
+              border-radius: 10px; padding: 6px 8px;
+              font-size: 26px; font-weight: bold; }
+.rx-az-cur  { color: var(--orange); border: 1.5px solid var(--orange); }
+.rx-az-tgt  { color: var(--blue);   border: 1.5px solid var(--blue); }
+.rx-canvas-wrap { flex: 1; min-height: 0; display: flex; align-items: center;
+                  justify-content: center; position: relative; }
+.rx-chip { position: absolute; right: 6px; bottom: 6px; font-size: 14px;
+           padding: 4px 14px; }
+.rx-status { font-size: 14px; line-height: 20px; color: var(--text2); margin: 6px 0 2px; }
+#rotor-expand .btn-stop { width: min(420px, 100%); margin-top: 4px; padding: 10px;
+                          font-size: 14px; }
+/* Phone in landscape: rose on the left at full height, name / readout /
+ * status / Stop in a column on the right (RX_LANDSCAPE_MQ in app.js) */
+@media (orientation: landscape) and (max-height: 560px) {
+  #rotor-expand { display: grid; grid-template-columns: auto minmax(0, 1fr);
+    grid-template-rows: auto auto 1fr auto auto; column-gap: 20px;
+    align-items: center; justify-items: stretch;
+    padding: calc(8px + env(safe-area-inset-top)) calc(16px + env(safe-area-inset-right))
+             calc(8px + env(safe-area-inset-bottom)) calc(12px + env(safe-area-inset-left)); }
+  #rotor-expand .rx-canvas-wrap { grid-column: 1; grid-row: 1 / -1; }
+  #rotor-expand .rx-head   { grid-column: 2; grid-row: 1; margin-bottom: 8px; }
+  #rotor-expand .rx-az     { grid-column: 2; grid-row: 2; margin: 0; }
+  #rotor-expand .rx-az span { font-size: 22px; padding: 4px 8px; }
+  #rotor-expand .rx-status { grid-column: 2; grid-row: 4; justify-self: center; }
+  #rotor-expand .btn-stop  { grid-column: 2; grid-row: 5; width: 100%; }
+}
+
+/* Rotor list reorder arrows (Settings → Rotors) */
+.rl-move { padding: 4px 8px; font-size: 10px; line-height: 1; }
+.rl-move:disabled { opacity: .3; cursor: default; pointer-events: none; }
+
+/* Band checkbox grid in the rotor edit dialog */
+.pb-grid { display: flex; flex-wrap: wrap; gap: 4px 10px; }
+.pb-chk  { display: flex; align-items: center; gap: 4px; font-size: 12px;
+           color: var(--text2); cursor: pointer; user-select: none; }
+.pb-chk input { width: auto; margin: 0; accent-color: var(--blue); }
 canvas.compass { cursor: crosshair; border-radius: 50%; display: block;
                  user-select: none; -webkit-user-select: none; }
 canvas.compass:hover { outline: 2px solid var(--blue); border-radius: 50%; }
@@ -149,14 +236,11 @@ body.light .wmon-card { background: #fff !important; }
 .wk          { color: var(--text2); }
 .wv          { font-weight: 700; color: var(--blue); text-align: right; }
 
-/* Ensure card-grid respects order property */
-.card-grid { display: flex; flex-wrap: wrap; gap: 16px; }
-
 /* Wind rose card */
 .wind-rose-wrap { display: flex; justify-content: center; margin: 6px 0; }
 
 /* ─── Map tab: fills the full viewport below the header, edge to edge ──── */
-#tab-map.tab-content { padding: 0; height: calc(100vh - 52px); }
+#tab-map.tab-content { padding: 0; height: calc(100vh - 52px); height: calc(100dvh - 52px); }
 #tab-map.tab-content.active { display: flex; }
 #tab-map .map-card { width: 100%; min-width: 0; max-width: 100%; flex: 1 1 100%;
                       display: flex; flex-direction: column; height: 100%;
@@ -205,20 +289,77 @@ body.light .wmon-card { background: #fff !important; }
 .bft-bar-bg { background: var(--bg2); border-radius: 4px; height: 6px; overflow: hidden; margin-top: 6px; }
 .bft-bar    { height: 6px; border-radius: 4px; transition: width .4s, background .4s; }
 
+/* ─── VOACAP overlay on/off switch (header) ──────────────────────────── */
+.prop-toggle { display: inline-flex; align-items: center; gap: 6px; margin-right: 6px;
+               cursor: pointer; user-select: none; font-size: 12px; color: var(--text2); }
+.prop-toggle input { position: absolute; opacity: 0; width: 0; height: 0; }
+.pt-track { position: relative; width: 30px; height: 16px; border-radius: 8px;
+            background: var(--border); transition: background .2s; flex-shrink: 0; }
+.pt-track::after { content: ''; position: absolute; top: 2px; left: 2px; width: 12px; height: 12px;
+                   border-radius: 50%; background: #fff; transition: transform .2s; }
+.prop-toggle input:checked + .pt-track { background: var(--blue); }
+.prop-toggle input:checked + .pt-track::after { transform: translateX(14px); }
+.prop-toggle input:checked ~ .pt-label { color: var(--text); }
+/* What the VOACAP server is doing */
+.prop-state { white-space: nowrap; font-variant-numeric: tabular-nums; }
+.prop-state::before { content: ''; display: inline-block; width: 8px; height: 8px; border-radius: 50%;
+                      background: var(--text2); margin-right: 5px; }
+.prop-state.ready::before { background: var(--green); }
+.prop-state.busy::before  { background: var(--orange); animation: blink 1.2s infinite; }
+.prop-state.error::before { background: var(--red); }
+.prop-status { grid-column: 2; font-size: 12px; line-height: 1.7; }
+.prop-status .prop-state { white-space: normal; }
+
+/* ─── Update: blinks while a newer version is available ──────────────── */
+.btn-update { background: none; border: 0; padding: 6px 4px; cursor: pointer; font: inherit;
+              font-size: 13px; font-weight: 700; color: var(--orange); white-space: nowrap;
+              animation: update-waits 1.2s ease-in-out infinite alternate; }
+.btn-update::after { content: ' ●'; }
+@keyframes update-waits { to { color: var(--text); } }
+#btn-hamburger.btn-update-waits { animation: blink 1.5s infinite; }
+@media (prefers-reduced-motion: reduce) { .btn-update, #btn-hamburger.btn-update-waits { animation: none; } }
+.dlg .btn:disabled { opacity: .4; cursor: not-allowed; }
+.upd-text { margin: 12px 0; color: var(--text2); font-size: 13px; line-height: 1.5; }
+.upd-notes { max-height: 40vh; overflow-y: auto; margin: 0 0 12px; font-size: 13px; line-height: 1.5; }
+.upd-notes ul { margin: 4px 0 10px; padding-left: 18px; }
+.upd-bar { width: 100%; height: 10px; accent-color: var(--blue); }
+
+.prop-toggle input:focus-visible + .pt-track { outline: 2px solid var(--blue); outline-offset: 2px; }
+
+/* Not logged in: no rotor edit gear, no Stop buttons (visibility keeps card layout) */
+body.logged-out .card-actions [data-rotor] { display: none; }
+body.logged-out .btn-stop { visibility: hidden !important; }
+
 /* ─── Connection status on menu button ───────────────────────────────── */
-#btn-menu.conn-ok  { color: var(--green); }
-#btn-menu.conn-err { color: var(--red); animation: blink 1.5s infinite; }
+#btn-power.conn-ok,  #btn-hamburger.conn-ok  { color: var(--green); }
+#btn-power.conn-err, #btn-hamburger.conn-err { color: var(--red); animation: blink 1.5s infinite; }
+#btn-account.logged-in { color: var(--blue); }
+
+/* Mobile hamburger: hidden on desktop, replaces the four icon buttons on phones */
+#btn-hamburger { display: none; position: relative; }
+#btn-hamburger.log-has-err::after {
+  content: ''; position: absolute; top: 3px; right: 3px;
+  width: 6px; height: 6px; border-radius: 50%;
+  background: #e05050; pointer-events: none;
+}
 
 /* ─── Dialogs ─────────────────────────────────────────────────────────── */
+/* Overlay scrolls when a dialog is taller than the screen; margin:auto on the
+ * dialog centres it when it fits and pins it scrollable from the top when not. */
 .dlg-overlay { position: fixed; inset: 0; background: rgba(0,0,0,.6);
-               display: flex; align-items: center; justify-content: center; z-index: 200; }
+               display: flex; align-items: center; justify-content: center; z-index: 200;
+               overflow-y: auto; padding: 16px;
+               -webkit-overflow-scrolling: touch; }
 #dlg-login    { z-index: 400; }
 .dlg { background: var(--bg2); border: 1px solid var(--border); border-radius: var(--radius);
-       padding: 24px; min-width: 280px; max-width: 340px; }
+       padding: 24px; min-width: 280px; max-width: 340px; margin: auto; flex-shrink: 0; }
+.sdlg { margin: auto; }
 .dlg h3 { margin-bottom: 16px; font-size: 15px; }
-.dlg input[type=password], .dlg input[type=number] {
+.dlg input[type=password], .dlg input[type=number],
+.dlg input[type=text],     .dlg input[type=email] {
   width: 100%; background: var(--bg); border: 1px solid var(--border);
-  color: var(--text); border-radius: 6px; padding: 8px 10px; font-size: 14px; }
+  color: var(--text); border-radius: 6px; padding: 8px 10px; font-size: 14px;
+  box-sizing: border-box; }
 .dlg input:focus { outline: none; border-color: var(--blue); }
 .goto-row { display: flex; align-items: center; gap: 8px; margin-bottom: 4px; }
 .goto-row label { flex: 0 0 70px; color: var(--text2); }
@@ -303,6 +444,37 @@ body.light .wmon-card { background: #fff !important; }
               color: var(--text2); margin: 16px 0 6px; padding-bottom: 4px;
               border-bottom: 1px solid var(--border); grid-column: 1/-1; }
 
+/* Wind source priority list (Meteo settings) */
+.prio-wrap { grid-column: 1 / -1; border: 1px solid var(--border); border-radius: 6px;
+             overflow: hidden; }
+.prio-row  { display: flex; align-items: center; gap: 8px; padding: 7px 10px;
+             border-bottom: 1px solid var(--border); font-size: 13px; }
+.prio-row:last-child { border-bottom: none; }
+.prio-row.prio-off { opacity: .45; }
+.prio-use  { width: 15px; height: 15px; flex-shrink: 0; cursor: pointer; }
+.prio-num  { width: 16px; text-align: center; color: var(--text2); font-weight: 700;
+             flex-shrink: 0; }
+.prio-name { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis;
+             white-space: nowrap; }
+.prio-primary { font-size: 9px; font-weight: 700; color: #fff; background: var(--blue);
+                border-radius: 8px; padding: 1px 6px; margin-left: 6px; letter-spacing: .5px; }
+.prio-btns { display: flex; gap: 4px; flex-shrink: 0; }
+.prio-btns button { background: var(--bg); border: 1px solid var(--border); color: var(--text2);
+                    border-radius: 4px; cursor: pointer; padding: 3px 8px; font-size: 11px; }
+.prio-btns button:hover:not(:disabled) { color: var(--text); border-color: var(--blue); }
+.prio-btns button:disabled { opacity: .3; cursor: default; }
+@media (pointer: coarse) {
+  .prio-btns button { padding: 7px 12px; }
+  .prio-use { width: 18px; height: 18px; }
+}
+
+/* Account rows (Accounts tab) — the select must beat `.sf-grid select` */
+.sf-grid select.acc-role-sel,
+select.acc-role-sel { flex: 0 0 auto; width: 104px; background: var(--bg);
+                border: 1px solid var(--border); color: var(--text);
+                border-radius: 5px; padding: 5px 6px; font-size: 12px; }
+.acc-email    { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+
 /* Rotor list in settings */
 .rotor-list { border: 1px solid var(--border); border-radius: 6px; overflow: hidden; }
 .rotor-list-item { display: flex; align-items: center; padding: 10px 14px;
@@ -352,6 +524,17 @@ body.light .wmon-card { background: #fff !important; }
                padding: 10px 20px; text-align: left; white-space: nowrap; transition: background .15s;
                display: flex; align-items: center; gap: 8px; }
 .pp-btn svg  { flex-shrink: 0; }
+.login-opts  { display: flex; justify-content: space-between; align-items: center;
+               margin-top: 10px; font-size: 12px; }
+.login-opts a { color: var(--blue); }
+.remember-lbl { display: flex; align-items: center; gap: 6px; color: var(--text2);
+               cursor: pointer; user-select: none; }
+.remember-lbl input { width: auto; margin: 0; accent-color: var(--blue); }
+.pp-user     { display: flex; align-items: center; gap: 8px; padding: 7px 12px 5px;
+               font-size: 13px; color: var(--text); white-space: nowrap; }
+.pp-role     { margin-left: auto; padding: 1px 7px; border-radius: 9px; font-size: 11px;
+               background: rgba(52,152,219,.18); color: var(--blue); }
+.pp-restart:hover  { background: rgba(46,204,113,.18); color: var(--green);}
 .pp-reboot:hover   { background: rgba(52,152,219,.2); color: var(--blue); }
 .pp-shutdown:hover { background: rgba(231,76,60,.2);  color: var(--red);  }
 .pp-login:hover    { background: rgba(46,204,113,.2); color: var(--green);}
@@ -365,10 +548,50 @@ body.light .wmon-card { background: #fff !important; }
                   font-size: 13px; }
 
 /* ─── Responsive ──────────────────────────────────────────────────────── */
-@media (max-width: 480px) {
-  .card { width: 100%; min-width: 0; max-width: 100%; flex: 0 0 100%; }
-  header { padding: 0 10px; }
+/* Bigger hit areas on touch devices (phones and tablets) */
+@media (pointer: coarse) {
+  .tab { min-height: 38px; }
+  .btn-icon { min-width: 38px; min-height: 38px; }
+  .map-view-btn { padding: 7px 14px; }
+  .card-actions button { font-size: 17px; padding: 4px 7px; }
+  .log-chip, .log-chip-all { padding: 5px 10px; }
+}
 
+@media (max-width: 600px) {
+  /* Header: fit tabs + storm badge + all four icon buttons on a phone,
+   * with safe-area padding for notched devices */
+  header { padding: 0 calc(6px + env(safe-area-inset-right))
+               0 calc(6px + env(safe-area-inset-left)); }
+  .tabs { gap: 3px; }
+  .tab { padding: 8px 11px; font-size: 12px; }
+  .header-center { gap: 6px; min-width: 0; }
+  .header-right { gap: 2px; }
+  .btn-icon { padding: 8px 6px; }
+  /* The four icon buttons collapse into one hamburger menu */
+  #btn-log, #btn-theme, #btn-power, #btn-account, #btn-settings { display: none; }
+  #prop-toggle { display: none !important; }   /* in the hamburger menu instead */
+  .header-right > .btn-update { display: none !important; }   /* idem; the menu button blinks */
+  #btn-hamburger { display: inline-flex; }
+  .storm-header-badge { padding: 6px 9px; font-size: 12px; }
+
+  /* Content: tighter spacing, safe-area aware */
+  .tab-content { padding: 10px calc(10px + env(safe-area-inset-right))
+                  calc(10px + env(safe-area-inset-bottom))
+                  calc(10px + env(safe-area-inset-left)); }
+  .card-grid { gap: 10px; }
+  .btn-stop { padding: 10px; font-size: 13px; }
+
+  /* Dialogs: keep off the screen edges; 16px inputs stop iOS auto-zoom */
+  .dlg { max-width: calc(100vw - 24px); }
+  .dlg input[type=password], .dlg input[type=number],
+  .dlg input[type=text],     .dlg input[type=email] { font-size: 16px; }
+
+  /* Map tab: let the legend wrap to its own row */
+  #tab-map .card-title { flex-wrap: wrap; gap: 6px; }
+  .map-legend { order: 3; flex-basis: 100%; margin: 0; justify-content: flex-start; }
+}
+
+@media (max-width: 480px) {
   /* Settings dialoog: volledige breedte, label boven veld */
   .sdlg { width: 100vw; max-width: 100vw; border-radius: 0; max-height: 100dvh; }
   .sf-grid { grid-template-columns: 1fr; gap: 4px 0; }
@@ -526,6 +749,34 @@ body.light .wmon-card { background: #fff !important; }
   pointer-events: none;
 }
 
+/* Full-screen log panel on phones (class set by toggleLogPanel) */
+.log-panel.log-mobile {
+  inset: 0; width: 100vw; height: 100dvh;
+  min-width: 0; min-height: 0; border-radius: 0; resize: none;
+  padding-bottom: env(safe-area-inset-bottom);
+}
+
 @media (max-width: 600px) {
   .log-panel { min-width: 0; border-radius: 8px; }
+  /* Compact log lines: time only (date hidden), narrower type column */
+  .log-date { display: none; }
+  .log-ts   { min-width: 0; }
+  .log-type { min-width: 46px; }
+  .log-line { gap: 6px; font-size: 11px; }
+  .log-title-sub { display: none; }
+  .log-close { font-size: 22px; padding: 0 8px; }
 }
+
+/* ─── Install-as-app banner (PWA) ─────────────────────────────────────── */
+.pwa-banner { position: fixed; z-index: 150;   /* above content, below dialogs (200+) */ left: 10px; right: 10px;
+              bottom: calc(10px + env(safe-area-inset-bottom));
+              max-width: 520px; margin: 0 auto;
+              display: flex; align-items: center; gap: 10px; padding: 10px 12px;
+              background: var(--card-bg); color: var(--text);
+              border: 1px solid var(--border); border-radius: var(--radius);
+              box-shadow: 0 4px 16px rgba(0,0,0,.45); }
+.pwa-banner img { width: 40px; height: 40px; border-radius: 9px; flex: 0 0 auto; }
+.pwa-banner .pwa-text { flex: 1 1 auto; min-width: 0; display: flex; flex-direction: column;
+                        gap: 2px; font-size: 13px; }
+.pwa-banner .pwa-text span { color: var(--text2); font-size: 12px; }
+.pwa-banner .btn { flex: 0 0 auto; padding: 7px 12px; }
