@@ -24,6 +24,7 @@ const ICO_ANTENNA  = `<svg viewBox="0 0 18 18" width="22" height="22" fill="none
 const ICO_CHART    = `<svg viewBox="0 0 18 18" width="13" height="13" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><polyline points="2,14 5,9 8,11 12,5 16,8"/><line x1="2" y1="16" x2="16" y2="16"/></svg>`;
 const ICO_DOWNLOAD = `<svg viewBox="0 0 18 18" width="15" height="15" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"><path d="M9 2v9"/><polyline points="5,7.5 9,11.5 13,7.5"/><path d="M3 13v2h12v-2"/></svg>`;
 const ICO_TERMINAL =`<svg viewBox="0 0 18 18" width="15" height="15" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"><rect x="2" y="3" width="14" height="12" rx="2"/><polyline points="5,7 7,9 5,11"/><line x1="9" y1="11" x2="13" y2="11"/></svg>`;
+const ICO_STATUS = `<svg viewBox="0 0 18 18" width="15" height="15" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"><polyline points="1.5,9.5 5,9.5 7,4 10.5,14 12.5,9.5 16.5,9.5"/></svg>`;
 /* Day: sun with rays. Night: crescent moon. */
 const ICO_SUN  = `<svg viewBox="0 0 18 18" width="15" height="15" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round">
   <circle cx="9" cy="9" r="3.2"/>
@@ -310,6 +311,141 @@ function toggleLogPanel() {
   fetchLogHistory(true).then(() => { renderLogView(); });
 }
 
+/* ─── Status panel: live state of every part ─────────────────────────── */
+let statusTimer = null;
+
+function statusSpan(s) {
+  s = Math.max(0, Math.round(s));
+  if (s < 60)    return `${s} s`;
+  if (s < 3600)  return `${Math.floor(s / 60)} min`;
+  if (s < 86400) return `${Math.floor(s / 3600)} h ${Math.floor(s % 3600 / 60)} min`;
+  return `${Math.floor(s / 86400)} d ${Math.floor(s % 86400 / 3600)} h`;
+}
+
+/* Rows per section: [state, name, text]; state = ready | busy | error | '' (off) */
+function statusSections(h, prop, upd) {
+  const rotors = h.rotors.map(r => {
+    const pos = `${Math.round(r.az)}°` + (r.moving ? `, turning to ${Math.round(r.target)}°` : '');
+    if (r.online) return [r.moving ? 'busy' : 'ready', r.name, `online${r.simulate ? ' (simulated)' : ''}, ${pos}`];
+    const why = !h.server.up  ? 'the rotor server is not running'
+              : r.port === 0  ? 'the USB port is not found, check the cable'
+              : 'no answer from the controller';
+    return ['error', r.name, `offline: ${why}` + (r.age >= 0 ? `. Last seen ${statusSpan(r.age)} ago` : '')];
+  });
+
+  const w = h.weather, s = h.storm, m = h.mail, y = h.system;
+  const src = (WIND_SRC_LABELS[w.source] || w.source).replace(/ \(.*/, '');
+  const weather = !w.enabled   ? ['', 'Weather', 'off']
+    : !h.server.up             ? ['error', 'Weather', 'unknown, the rotor server is not running']
+    : w.age < 0                ? ['busy', 'Weather', `${src}: no data received yet`]
+    : [w.stale ? 'error' : w.fallback ? 'busy' : 'ready', 'Weather',
+       `${src}${w.fallback ? ' (backup source)' : ''}: ${w.bft} Bft from ${w.dir}°, ` +
+       `${w.stale ? 'no new data for' : 'updated'} ${statusSpan(w.age)}${w.stale ? '' : ' ago'}`];
+  const guarded = h.rotors.filter(r => r.storm).length;
+  const storm = !s.on          ? ['', 'Storm protection', 'off']
+    : !h.server.up             ? ['error', 'Storm protection', 'not working, the rotor server is not running']
+    : !w.enabled               ? ['error', 'Storm protection', 'on, but the wind monitor is off']
+    : !guarded                 ? ['error', 'Storm protection', 'on, but no rotor uses it']
+    : s.correcting             ? ['busy', 'Storm protection', 'active: rotors are held in the wind']
+    : ['ready', 'Storm protection', `on, acts from ${s.threshold} Bft, ${guarded} rotor${guarded > 1 ? 's' : ''}`];
+
+  let voa = [['', 'VOACAP', 'status unknown']];
+  if (prop) {
+    const cls = { busy:'busy', ready:'ready', error:'error', queued:'busy' };
+    voa = [prop.local ? [prop.up ? 'ready' : 'error', 'VOACAP server', prop.up ? 'running' : 'not running']
+                      : ['', 'VOACAP server', 'external server'],
+           ...(prop.enabled ? prop.bands.map(b => [cls[b.state], `Map ${b.band}`, propBandText(b)])
+                            : [['', 'Maps', 'overlay is off']])];
+  }
+
+  const hot = y.temp >= 80, full = y.free_mb >= 0 && y.free_mb < 500;
+  const system = [];
+  if (y.temp > 0)      system.push([hot ? 'error' : 'ready', 'Temperature', `${y.temp.toFixed(0)} °C${hot ? ', too hot' : ''}`]);
+  if (y.load >= 0)     system.push([y.load > 2 * y.cores ? 'busy' : 'ready', 'Processor', `load ${y.load.toFixed(2)} on ${y.cores} cores`]);
+  if (y.free_mb >= 0)  system.push([full ? 'error' : 'ready', 'Storage', `${(y.free_mb / 1024).toFixed(1)} GB free`]);
+  if (y.uptime >= 0)   system.push(['ready', 'Running for', statusSpan(y.uptime)]);
+
+  return [
+    ['Rotors', rotors.length ? rotors : [['', 'Rotors', 'none configured']]],
+    ['Services', [
+      [h.server.up ? 'ready' : 'error', 'Rotor server',
+       (h.server.up ? 'running' : 'not running') + (h.server.secs >= 0 ? ` for ${statusSpan(h.server.secs)}` : '')],
+      ['ready', 'Web interface', `running, version ${h.version}`],
+      weather, storm,
+      m.enabled ? ['ready', 'E-mail', `on, via ${m.host || 'no server filled in'}`] : ['', 'E-mail', 'off'],
+      !upd ? ['', 'Updates', 'status unknown']
+           : upd.available ? ['busy', 'Updates', `version ${upd.newest} is available`]
+           : upd.checked   ? ['ready', 'Updates', 'up to date'] : ['', 'Updates', 'not checked yet']]],
+    ['Propagation', voa],
+    ['System', system],
+  ].filter(x => x[1].length);
+}
+
+async function statusPoll() {
+  clearTimeout(statusTimer);
+  const body = document.getElementById('status-body');
+  if (!body) return;
+  if (!canSeeLog()) { document.getElementById('status-panel').remove(); return; }
+  const load = async p => {
+    try {
+      const r = await fetch(p, { headers: authHeader(), signal: AbortSignal.timeout(8000) });
+      return r.ok ? await r.json() : null;
+    } catch (e) { return null; }
+  };
+  const [h, prop, upd] = await Promise.all(['/api/health', '/api/prop/status', '/api/update'].map(load));
+  if (!body.isConnected) return;
+  const state = document.getElementById('status-time');
+  if (h) {
+    const sections = statusSections(h, prop, upd);
+    const bad = sections.flatMap(x => x[1]).filter(r => r[0] === 'error').length;
+    body.innerHTML = sections.map(([title, rows]) => `<section><h4>${title}</h4>` + rows.map(([c, name, text]) =>
+      `<div class="st-row"><span class="prop-state ${c}"></span><b>${escHtml(name)}</b><span>${escHtml(text)}</span></div>`
+      ).join('') + '</section>').join('');
+    body.classList.remove('st-old');
+    state.textContent = (bad ? `${bad} problem${bad > 1 ? 's' : ''}` : 'No problems') +
+                        ` · updated ${new Date().toLocaleTimeString()}`;
+  } else {
+    body.classList.add('st-old');
+    state.textContent = 'The web interface does not respond. Trying again…';
+  }
+  statusTimer = setTimeout(statusPoll, 2000);
+}
+
+function toggleStatusPanel() {
+  const open = document.getElementById('status-panel');
+  if (open) { open.remove(); clearTimeout(statusTimer); return; }
+  if (!canSeeLog()) { showToast('Login required to view the status'); return; }
+  const panel = document.createElement('div');
+  panel.id = 'status-panel';
+  panel.className = 'log-panel status-panel';
+  panel.innerHTML = `
+    <div class="log-header" id="status-drag-handle">
+      <span class="log-title" style="flex:1">${ICO_STATUS} Status</span>
+      <button class="st-log" title="Open the server log">${ICO_TERMINAL} Log</button>
+      <button class="log-close" title="Close">×</button>
+    </div>
+    <div class="log-body" id="status-body"><p class="st-load">Loading…</p></div>
+    <div class="log-footer"><span class="log-count" id="status-time"></span></div>`;
+  document.body.appendChild(panel);
+  if (window.innerWidth <= 600) panel.classList.add('log-mobile');
+  else {
+    const pw = Math.min(620, Math.round(window.innerWidth * 0.90));
+    const ph = Math.min(680, Math.round(window.innerHeight * 0.85));
+    panel.style.width  = pw + 'px';
+    panel.style.height = ph + 'px';
+    panel.style.left   = Math.round((window.innerWidth  - pw) / 2) + 'px';
+    panel.style.top    = Math.round((window.innerHeight - ph) / 2) + 'px';
+    logMakeDraggable(panel, document.getElementById('status-drag-handle'));
+  }
+  panel.querySelector('.log-close').addEventListener('click', toggleStatusPanel);
+  /* The log opens on top; closing it shows the status again */
+  panel.querySelector('.st-log').addEventListener('click', () => {
+    if (logPanelOpen) document.body.appendChild(document.getElementById('log-panel'));
+    else toggleLogPanel();
+  });
+  statusPoll();
+}
+
 /* Login state lives in sessionStorage (this tab) or, with "Remember me",
  * in localStorage (survives closing the browser). */
 let authToken       = sessionStorage.getItem('auth_token')
@@ -592,10 +728,13 @@ function updateLogoutBtn() {
   /* Server log button only when logged in; close an open panel otherwise */
   const logBtn = document.getElementById('btn-log');
   if (logBtn) logBtn.style.display = canSeeLog() ? '' : 'none';
+  const stBtn = document.getElementById('btn-status');
+  if (stBtn) stBtn.style.display = canSeeLog() ? '' : 'none';
   /* Settings cog only for roles that can open settings (manager/admin) */
   const setBtn = document.getElementById('btn-settings');
   if (setBtn) setBtn.style.display = roleLevel() >= 1 ? '' : 'none';
   if (!canSeeLog() && logPanelOpen) toggleLogPanel();
+  if (!canSeeLog() && document.getElementById('status-panel')) toggleStatusPanel();
   /* Rotor card gears + Stop buttons only after login (CSS body.logged-out) */
   document.body.classList.toggle('logged-out', !isLoggedIn());
   updateLogBtnDot();
@@ -4038,6 +4177,7 @@ function applyTheme(light) {
 })();
 
 document.getElementById('btn-log').addEventListener('click', () => toggleLogPanel());
+document.getElementById('btn-status').addEventListener('click', toggleStatusPanel);
 document.getElementById('prop-toggle-cb').addEventListener('change', e => setPropOn(e.target.checked));
 
 document.getElementById('btn-theme').addEventListener('click', () => {
@@ -4171,7 +4311,8 @@ document.getElementById('btn-hamburger').addEventListener('click', () => {
   const light = document.body.classList.contains('light');
   let items = '';
   if (canSeeLog())
-    items += `<button class="pp-btn" id="mm-log">${ICO_TERMINAL} Server log</button>`;
+    items += `<button class="pp-btn" id="mm-status">${ICO_STATUS} Status</button>` +
+             `<button class="pp-btn" id="mm-log">${ICO_TERMINAL} Server log</button>`;
   items += `<button class="pp-btn" id="mm-theme">${light ? ICO_MOON + ' Dark theme'
                                                          : ICO_SUN  + ' Light theme'}</button>`;
   if (roleLevel() >= 1)
@@ -4189,6 +4330,7 @@ document.getElementById('btn-hamburger').addEventListener('click', () => {
   const popup = openHeaderMenu(document.getElementById('btn-hamburger'), items);
   if (!popup) return;
   const close = () => popup.remove();
+  popup.querySelector('#mm-status')?.addEventListener('click', () => { close(); toggleStatusPanel(); });
   popup.querySelector('#mm-log')?.addEventListener('click', () => { close(); toggleLogPanel(); });
   popup.querySelector('#mm-theme')?.addEventListener('click', () => {
     close(); document.getElementById('btn-theme').click();

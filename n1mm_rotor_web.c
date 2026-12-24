@@ -29,6 +29,7 @@
 #include <dirent.h>
 #include <sys/socket.h>
 #include <sys/stat.h>
+#include <sys/statvfs.h>
 #include <sys/time.h>
 #include <sys/un.h>
 #include <sys/wait.h>
@@ -46,7 +47,7 @@
 #endif
 
 /* ─── Constants ─────────────────────────────────────────────────────────── */
-#define VERSION          "2.17.1"
+#define VERSION          "2.18.0"
 #define DEFAULT_CONFIG   "/etc/n1mm_rotor_server/n1mm_rotor_server.conf"
 #define GUI_SOCK_PATH    "/tmp/n1mm_rotor_server.sock"
 #define WWW_DIR          "/etc/n1mm_rotor_server/www"
@@ -1623,6 +1624,10 @@ static void api_hist_meteo(int fd)
     free(buf);
 }
 
+/* Connection to n1mm_rotor_server: since when it is up / down */
+static volatile int    g_srv_up    = 0;
+static volatile time_t g_srv_since = 0;
+
 static void *unix_rx_thread(void *arg)
 {
     (void)arg;
@@ -1635,6 +1640,7 @@ static void *unix_rx_thread(void *arg)
         if (connect(fd,(struct sockaddr *)&sa,sizeof(sa)) < 0) {
             close(fd); sleep(2); continue;
         }
+        g_srv_since = time(NULL); g_srv_up = 1;
         /* Request immediate wind data */
         send(fd, "WIND?\n", 6, MSG_NOSIGNAL);
 
@@ -1666,6 +1672,7 @@ static void *unix_rx_thread(void *arg)
             if (pos >= (int)sizeof(buf)-1) pos = 0; /* overflow guard */
         }
         close(fd);
+        g_srv_since = time(NULL); g_srv_up = 0;
         /* Mark all non-simulated rotors as stale — server connection lost */
         pthread_mutex_lock(&g_state_lock);
         for (int i = 0; i < g_num_rotors; i++) {
@@ -3032,6 +3039,88 @@ static void api_prop_status(int fd)
                 "Cache-Control: no-store\r\nContent-Length: %zu\r\n\r\n%s", strlen(buf), buf);
 }
 
+/* First number in a file such as /proc/uptime, or -1 */
+static double read_number(const char *path)
+{
+    double v = -1;
+    FILE *f = fopen(path, "r");
+    if (f) { if (fscanf(f, "%lf", &v) != 1) v = -1; fclose(f); }
+    return v;
+}
+
+/* GET /api/health — live state of every part, for the Status panel. Same
+ * access as the server log. VOACAP and updates have their own endpoints. */
+static void api_health(int fd, const char *req)
+{
+    if (auth_configured() && token_role(http_bearer(req)) < 0) {
+        dprintf(fd,"HTTP/1.1 401 Unauthorized\r\nContent-Length: 0\r\n\r\n"); return;
+    }
+    char buf[12288]; size_t n = 0;
+    #define ADD(...) do { if (n < sizeof(buf)) \
+        n += (size_t)snprintf(buf + n, sizeof(buf) - n, __VA_ARGS__); } while (0)
+    time_t now = time(NULL);
+    int up = g_srv_up;
+    char esc[540];
+    ADD("{\"version\":\"%s\",\"server\":{\"up\":%d,\"secs\":%lld},\"rotors\":[",
+        VERSION, up, g_srv_since ? (long long)(now - g_srv_since) : -1LL);
+
+    pthread_mutex_lock(&g_state_lock);
+    for (int i = 0; i < g_num_rotors; i++) {
+        const RotorState  *r = &g_rotors[i];
+        const WebRotorCfg *c = &g_cfg.rotors[i];
+        /* USB port of the controller: 1 = present, 0 = missing, -1 = unknown */
+        int port = -1;
+        if (!c->simulate && c->by_path[0]) {
+            char p[320];
+            snprintf(p, sizeof(p), "%s%s", c->by_path[0] == '/' ? "" :
+                     !strncmp(c->by_path, "tty", 3) ? "/dev/" : "/dev/serial/by-path/", c->by_path);
+            port = access(p, F_OK) == 0;
+        }
+        json_escape(r->name, esc, sizeof(esc));
+        ADD("%s{\"name\":\"%s\",\"online\":%d,\"simulate\":%d,\"port\":%d,\"az\":%.1f,"
+            "\"target\":%.1f,\"moving\":%d,\"age\":%lld,\"storm\":%d}",
+            i ? "," : "", esc, up && r->has_data, c->simulate ? 1 : 0, port,
+            r->current_az, r->target_az, r->moving,
+            r->last_rx ? (long long)(now - r->last_rx) : -1LL, c->storm_enabled ? 1 : 0);
+    }
+    WindState w = g_wind;
+    pthread_mutex_unlock(&g_state_lock);
+
+    /* Name of the weather source in use: entry <fallback> of the priority list */
+    char prio[128], src[24] = "";
+    snprintf(prio, sizeof(prio), "%s", g_cfg.wind_priority[0] ? g_cfg.wind_priority
+                                     : g_cfg.wind_source);
+    char *save = NULL; int idx = 0;
+    for (char *t = strtok_r(prio, ", ", &save); t; t = strtok_r(NULL, ", ", &save), idx++)
+        if (idx == (w.has_data ? w.fallback : 0)) snprintf(src, sizeof(src), "%.20s", t);
+    long long age = w.has_data && w.fetch_time > 0 ? (long long)(now - w.fetch_time) : -1;
+    int limit = !strcmp(src, "ecowitt")
+              ? (g_cfg.wind_ecowitt_fallback_min > 0 ? g_cfg.wind_ecowitt_fallback_min : 5) * 60
+              : (g_cfg.wind_interval_min > 0 ? g_cfg.wind_interval_min : 15) * 120 + 60;
+    json_escape(src, esc, sizeof(esc));
+    ADD("],\"weather\":{\"enabled\":%d,\"source\":\"%s\",\"fallback\":%d,\"age\":%lld,"
+        "\"stale\":%d,\"dir\":%.0f,\"bft\":%d}",
+        g_cfg.wind_enabled ? 1 : 0, esc, w.has_data ? w.fallback : 0, age,
+        age > limit, w.dir, w.bft);
+    ADD(",\"storm\":{\"on\":%d,\"correcting\":%d,\"timer\":%d,\"threshold\":%d}",
+        w.has_data ? w.storm_active : g_cfg.storm_enabled, w.correcting, w.timer_secs,
+        g_cfg.storm_threshold_bft);
+    json_escape(g_cfg.smtp_host, esc, sizeof(esc));
+    ADD(",\"mail\":{\"enabled\":%d,\"host\":\"%s\"}",
+        g_cfg.smtp_enabled ? 1 : 0, esc);
+
+    struct statvfs vfs; double free_mb = -1;
+    if (statvfs("/", &vfs) == 0)
+        free_mb = (double)vfs.f_bavail * (double)vfs.f_frsize / 1048576.0;
+    double temp = read_number("/sys/class/thermal/thermal_zone0/temp");
+    ADD(",\"system\":{\"uptime\":%.0f,\"load\":%.2f,\"cores\":%ld,\"temp\":%.1f,\"free_mb\":%.0f}}",
+        read_number("/proc/uptime"), read_number("/proc/loadavg"),
+        sysconf(_SC_NPROCESSORS_ONLN), temp > 0 ? temp / 1000.0 : -1.0, free_mb);
+    #undef ADD
+    dprintf(fd, "HTTP/1.1 200 OK\r\nContent-Type: application/json\r\n"
+                "Cache-Control: no-store\r\nContent-Length: %zu\r\n\r\n%s", strlen(buf), buf);
+}
+
 /* ─── Self-update ────────────────────────────────────────────────────────
  * The public repository PA5DJ/rotorserver holds the released source. This
  * program only looks which version is there and leaves a request file;
@@ -3734,6 +3823,8 @@ static void *http_conn_thread(void *arg)
         api_prop_disc(fd, qs ? qs + 1 : "");
     } else if (!strcmp(path,"/api/prop/status") && !strcmp(method,"GET")) {
         api_prop_status(fd);
+    } else if (!strcmp(path,"/api/health")    && !strcmp(method,"GET"))  {
+        api_health(fd, req);
     } else if (!strcmp(path,"/api/update")    && !strcmp(method,"GET"))  {
         api_update_get(fd, req, qs ? qs + 1 : "");
     } else if (!strcmp(path,"/api/update")    && !strcmp(method,"POST")) {
