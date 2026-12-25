@@ -47,7 +47,7 @@
 #endif
 
 /* ─── Constants ─────────────────────────────────────────────────────────── */
-#define VERSION          "2.18.2"
+#define VERSION          "2.18.3"
 #define DEFAULT_CONFIG   "/etc/n1mm_rotor_server/n1mm_rotor_server.conf"
 #define GUI_SOCK_PATH    "/tmp/n1mm_rotor_server.sock"
 #define WWW_DIR          "/etc/n1mm_rotor_server/www"
@@ -658,7 +658,10 @@ static void sse_broadcast(const char *event, const char *data)
         if (g_sse[i].active) {
             if (is_log && !log_access(g_sse[i].tok)) continue;
             if (send(g_sse[i].fd, buf, (size_t)len, MSG_NOSIGNAL) < 0) {
-                close(g_sse[i].fd);
+                /* Never close() here: sse_client_thread owns the fd. A second
+                 * close hits whatever got the same number meanwhile, such as
+                 * the pipe from VOACAP. This makes its next send() fail. */
+                shutdown(g_sse[i].fd, SHUT_RDWR);
                 g_sse[i].active = 0;
             }
         }
@@ -2350,7 +2353,7 @@ static void api_reboot(int fd, const char *req)
         dprintf(fd,"HTTP/1.1 401 Unauthorized\r\nContent-Length: 0\r\n\r\n"); return;
     }
     dprintf(fd,"HTTP/1.1 200 OK\r\nContent-Length: 2\r\n\r\nOK");
-    close(fd); fd = -1;
+    shutdown(fd, SHUT_RDWR);      /* closed by http_conn_thread */
     sleep(1);
     sync();
     if (reboot(RB_AUTOBOOT) < 0)
@@ -2364,7 +2367,7 @@ static void api_shutdown(int fd, const char *req)
         dprintf(fd,"HTTP/1.1 401 Unauthorized\r\nContent-Length: 0\r\n\r\n"); return;
     }
     dprintf(fd,"HTTP/1.1 200 OK\r\nContent-Length: 2\r\n\r\nOK");
-    close(fd); fd = -1;
+    shutdown(fd, SHUT_RDWR);      /* closed by http_conn_thread */
     sleep(1);
     sync();
     if (reboot(RB_POWER_OFF) < 0)
@@ -2618,7 +2621,6 @@ static void api_post_config(int fd, const char *req)
     if (!JISNAN(restart_val) && (int)restart_val == 1) {
         /* Restart server asynchronously so we can send response first */
         dprintf(fd,"HTTP/1.1 200 OK\r\nContent-Length: 19\r\n\r\n{\"ok\":1,\"restarted\":1}");
-        fflush(NULL);
         system("sudo systemctl restart n1mm_rotor_server 2>/dev/null &");
         return;
     }
@@ -2648,7 +2650,6 @@ static void api_restart(int fd, const char *req)
         dprintf(fd,"HTTP/1.1 401 Unauthorized\r\nContent-Length: 0\r\n\r\n"); return;
     }
     dprintf(fd,"HTTP/1.1 200 OK\r\nContent-Length: 8\r\n\r\n{\"ok\":1}");
-    fflush(NULL);
     system("sudo systemctl restart n1mm_rotor_server 2>/dev/null &");
 }
 

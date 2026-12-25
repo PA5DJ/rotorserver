@@ -3,6 +3,9 @@
 Shown in the web interface when an update is available. One `## x.y.z` heading per
 version, newest first, with `- ` items on one line.
 
+## 2.18.3
+- Closing a browser window could stop the VOACAP maps, show a rotor as not connected and block the settings
+
 ## 2.18.2
 - A rotor that stands still is no longer shown as moving; that also blocked the reset and updates
 - Passwords with ' " or \ now work for e-mail and accounts

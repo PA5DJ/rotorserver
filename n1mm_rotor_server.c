@@ -43,7 +43,7 @@
 #include <sys/un.h>
 
 /* ─── Constants ─────────────────────────────────────────────────────────── */
-#define VERSION              "2.18.2"
+#define VERSION              "2.18.3"
 #define MAX_ROTORS           16
 #define DEFAULT_CONFIG       "/etc/n1mm_rotor_server/n1mm_rotor_server.conf"
 #define LOG_FILE             "/var/log/n1mm_rotor_server.log"
@@ -3306,6 +3306,11 @@ static void *gui_server_thread(void *arg)
             ssize_t n = recv(clients[i], buf, sizeof(buf) - 1, 0);
             if (n <= 0) {
                 logmsg("GUI client disconnected");
+                /* Off the list before the number can be used again */
+                pthread_mutex_lock(&g_gui_lock);
+                for (int k = 0; k < g_num_gui_fds; k++)
+                    if (g_gui_fds[k] == clients[i]) g_gui_fds[k] = -1;
+                pthread_mutex_unlock(&g_gui_lock);
                 close(clients[i]);
                 clients[i] = -1;
                 changed = 1;
