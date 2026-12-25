@@ -1,161 +1,67 @@
 # N1MM Rotor Server
 
-Antenna rotor control server for **N1MM Logger+**, with built-in storm protection, wind monitoring, and a fully web-based interface. Runs on any Debian-based Linux system — a Raspberry Pi is a perfect fit for a permanent shack installation.
+Antenna rotor control server for **N1MM Logger+**, with storm protection, weather, VOACAP propagation maps and a web interface. For the Raspberry Pi, or any other Debian-based Linux system.
 
-![N1MM Rotor Server — rotor compass cards](../../WEB/images/main-dark.png)
+**Website, manual and pictures: [rotorserver.ham4life.com](https://rotorserver.ham4life.com/)**
 
----
+![N1MM Rotor Server — rotor cards with propagation maps](https://rotorserver.ham4life.com/images/main-dark.webp)
 
 ## What it does
 
-N1MM Rotor Server sits between your rotor controllers and your network. N1MM Logger sends it heading commands; the server moves the rotor and continuously broadcasts the current heading back so N1MM Logger's display stays in sync.
-
-On top of that it monitors wind speed and automatically parks your antennas when a storm is coming — and releases them again when the wind drops back down.
-
-Everything is configured and monitored through a **web interface** that runs on the server itself. No SSH, no config files, no command line after installation.
-
----
+N1MM Rotor Server sits between your rotor controllers and your network. N1MM Logger sends it heading commands; the server turns the rotor and continuously broadcasts the current heading back. It also watches the wind and turns your antennas to a safe direction when a storm is coming. You set up and control everything in the **web interface**.
 
 ## Features
 
-- Controls up to **16 rotors** simultaneously over USB serial
-- **N1MM Logger+ integration** — drop-in replacement for the N1MM Rotor Client, same UDP protocol
-- **Fully web-based** — add rotors, adjust settings, monitor live headings and weather, all from any browser
-- **Storm protection** — automatically parks antennas when wind exceeds your Beaufort threshold, releases when it calms
-- **Wind monitoring** from multiple sources: Open-Meteo, yr.no, OpenWeatherMap, WeatherAPI, Ecowitt weather station, serial sensor, or UDP
-- **48-hour wind and meteo history** with interactive graphs
-- **Live log viewer** with filters (ROTOR · WIND · STORM · API · CONN · ERR)
-- **Dark and light theme**, responsive layout — works on desktop, tablet, and phone
-- **Two-level password protection** — separate passwords for control and admin access
-- Supports **secondary broadcast port** for running N1MM Logger and a third-party rotor client simultaneously
+- Up to **16 rotors** over USB serial: **Yaesu GS-232A/B** and **Prosistel CBOX 2003**
+- **N1MM Logger+** over UDP, with a second broadcast port for N1MM Rotor Client
+- **Raspberry Pi image with setup wizard**: no screen, keyboard or command line needed
+- **VOACAP propagation map** under every compass, calculated on your own system or by a public server
+- **Storm protection** from the wind force you choose, with settings per rotor
+- **Weather** from Open-Meteo, yr.no, OpenWeatherMap, WeatherAPI or your own Ecowitt station; when one stops, the next takes over
+- **48-hour history** of wind and weather
+- **Antenna map** on a grid or a satellite picture, with live direction lines
+- **Status page** with the live state of every rotor and service, and a **log** with filters
+- **Accounts** with three roles, and **e-mail** for messages and password recovery
+- **Updates with one click**, with the previous version as a safety net
+- Dark and light theme, works on a phone and installs as an app
 
-Currently two rotor protocols are implemented: **Yaesu GS-232A/B** and **Prosistel CBOX 2003**.
-
----
-
-## Screenshots
-
-| Rotors | Meteo |
-|--------|-------|
-| ![Rotors tab](../../WEB/images/main.png) | ![Meteo tab](../../WEB/images/meteo.png) |
-
-| Wind history | Log viewer |
-|---|---|
-| ![Wind history](../../WEB/images/meteo-history.png) | ![Log viewer](../../WEB/images/log.png) |
-
----
-
-## Requirements
-
-- Any Debian-based Linux system — **Raspberry Pi** 3B / 4 / 5 recommended, or any PC running Debian, Ubuntu, or similar
-- One USB serial adapter per rotor controller
-- Network connection (wired recommended)
-- A browser on any device on the same network
-
----
+| Status page | Update | Weather |
+|---|---|---|
+| ![Status page](https://rotorserver.ham4life.com/images/status.webp) | ![Update](https://rotorserver.ham4life.com/images/update.webp) | ![Weather](https://rotorserver.ham4life.com/images/meteo.webp) |
 
 ## Installation
 
+On an existing Raspberry Pi OS, Debian or Ubuntu system:
+
 ```bash
-git clone https://github.com/PA5DJ/N1MM-Rotor-Solution.git
-cd N1MM-Rotor-Solution/N1MM_Rotor_Server/LINUX/src
+git clone https://github.com/PA5DJ/rotorserver.git
+cd rotorserver
 sudo bash install.sh
 ```
 
-The installer compiles the software, sets up two systemd services, and starts them automatically. Open `http://<your-linux-ip>/` in your browser — the web interface is ready.
+Then open `http://<ip-address>/` in your browser. See the installation guide in [English](INSTALL.md) or [Dutch](INSTALL.nl.md), or the [Raspberry Pi image](https://rotorserver.ham4life.com/documentation.html#sd-image).
 
-After installation you never need to touch the Linux system again. All configuration is done from the browser.
-
-**Updating to a new version:**
-
-```bash
-git pull
-sudo bash update.sh
-```
-
-Your configuration is preserved.
-
----
+**Updating:** click **Update** in the menu bar when it blinks. Your settings are kept.
 
 ## How it works
 
 ```
 N1MM Logger                    N1MM Rotor Server              Rotor controller
 ───────────────     UDP        ─────────────────     USB      ─────────────────
-  Send GOTO    ──────────────▶   Move rotor     ──────────▶   G2800 / G-450
-  Receive pos  ◀──────────────   Broadcast pos  ◀──────────   Prosistel / ...
+  Send GOTO    ──────────────▶   Move rotor     ──────────▶   Yaesu GS-232 /
+  Receive pos  ◀──────────────   Broadcast pos  ◀──────────   Prosistel
 ```
 
 - N1MM Logger sends an XML heading command to **port 12040**
-- The server moves the rotor via USB serial
-- The server broadcasts the current heading on **port 13010** (and optionally a second port for additional applications)
-- N1MM Logger picks up the broadcast and updates its display
+- The server turns the rotor and broadcasts the heading on **port 13010**, and optionally on a second port
 
----
+## N1MM Logger+ settings
 
-## Web interface
+In **Config → Configure Ports, Mode Control, Winkey, etc.**:
 
-Open `http://<server-ip>/` in any browser.
+- **Broadcast Data** tab: turn on the rotor entry, with the address of the server and port 12040
+- **Antennas** tab: **Rotor Description** is exactly the name of the rotor in N1MM Rotor Server, including capitals
 
-### Rotors tab
-Live compass card per rotor. Click to send a GOTO, double-click for instant move, Stop button to halt. Multi Control card commands all rotors at once.
+## Changes
 
-### Meteo tab
-Live wind and weather data. Wind rose, Beaufort force, gust, temperature, humidity, pressure, UV, solar radiation. Click any card for a 48-hour history graph.
-
-### Settings
-Click the wrench icon (top-right). Five tabs:
-
-| Tab | What you configure |
-|-----|-------------------|
-| **Rotors** | Add, edit, remove rotor controllers |
-| **Server** | Network ports, broadcast address, poll intervals |
-| **Meteo** | Wind data source, Ecowitt settings, location |
-| **Storm** | Beaufort threshold, sustain timers, correction interval |
-| **Web** | Port, session timeout, control and admin passwords |
-
----
-
-## Storm protection
-
-When storm protection is enabled the server continuously watches the wind. If the wind exceeds the configured Beaufort threshold for a set number of minutes (sustain timer), all storm-enabled rotors are automatically parked at a safe heading relative to the wind direction.
-
-Per rotor you can configure:
-- **Storm offset** — heading relative to the wind (0° = into the wind)
-- **Always controllable** — keep the rotor manually reachable via N1MM Logger during a storm
-- **Return timeout** — auto-return to the safe heading after N minutes of inactivity
-
-Storm protection can be toggled or forced on immediately from the Meteo tab without going into settings.
-
----
-
-## Wind sources
-
-| Source | Type | Account needed |
-|--------|------|---------------|
-| Open-Meteo | Internet forecast | No |
-| yr.no | Internet forecast | No |
-| OpenWeatherMap | Internet forecast | Free API key |
-| WeatherAPI | Internet forecast | Free API key |
-| Ecowitt station | Local weather station (HTTP push) | No |
-| Serial sensor | USB anemometer | No |
-
-Ecowitt supports automatic fallback to an internet source when no push is received, data forwarding to a second server, and a configurable wind speed correction factor.
-
----
-
-## N1MM Logger configuration
-
-In N1MM Logger+: **Config → Configure Ports, Mode Control, Winkey…** → **Rotor tab**
-
-For each antenna:
-- **Rotor name** — must match exactly the name set in N1MM Rotor Server (case-sensitive)
-- **Rotor type** — N1MM Rotor
-- **IP address** — the IP address of the Linux system running N1MM Rotor Server
-- **Ports** — leave at defaults (12040 / 13010) unless changed in server settings
-
----
-
-## More information
-
-Full documentation and feature overview: **[www.ham4life.com](https://www.ham4life.com/)**
+See the [changelog](CHANGELOG.md).
