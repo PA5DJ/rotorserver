@@ -4,7 +4,7 @@ The full manual with pictures is on the website: **[rotorserver.ham4life.com/doc
 
 There are two ways to install:
 
-- **Raspberry Pi image** (easiest): write it to an SD card and follow the setup wizard in your browser. See [Raspberry Pi image](https://rotorserver.ham4life.com/documentation.html#sd-image).
+- **Raspberry Pi image** (easiest): write it to an SD card and follow the setup wizard in your browser. [Download](https://github.com/PA5DJ/rotorserver/releases/latest) · [Raspberry Pi image](https://rotorserver.ham4life.com/documentation.html#sd-image).
 - **Install script**: for an existing Raspberry Pi OS, Debian or Ubuntu system. That is what this guide describes.
 
 ---

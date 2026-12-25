@@ -31,6 +31,15 @@ N1MM Rotor Server sits between your rotor controllers and your network. N1MM Log
 
 ## Installation
 
+### Raspberry Pi image (easiest)
+
+1. **[Download the image](https://github.com/PA5DJ/rotorserver/releases/latest)** (`.img.xz`, for the Raspberry Pi 3, 4, 5 and Zero 2 W, SD card of 8 GB or larger).
+2. Write it to the SD card with [Raspberry Pi Imager](https://www.raspberrypi.com/software/): **Use custom**, no need to unpack. Skip the settings of Imager itself.
+3. Start the Pi and open <http://rotorserver.local/>. No network cable? Join the Wi-Fi network **RotorServer-Setup**, password **rotorserver**.
+4. Follow the [setup wizard](https://rotorserver.ham4life.com/documentation.html#wizard).
+
+### Install script
+
 On an existing Raspberry Pi OS, Debian or Ubuntu system:
 
 ```bash
@@ -39,7 +48,7 @@ cd rotorserver
 sudo bash install.sh
 ```
 
-Then open `http://<ip-address>/` in your browser. See the installation guide in [English](INSTALL.md) or [Dutch](INSTALL.nl.md), or the [Raspberry Pi image](https://rotorserver.ham4life.com/documentation.html#sd-image).
+Then open `http://<ip-address>/` in your browser. See the installation guide in [English](INSTALL.md) or [Dutch](INSTALL.nl.md).
 
 **Updating:** click **Update** in the menu bar when it blinks. Your settings are kept.
 

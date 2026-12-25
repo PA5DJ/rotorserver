@@ -4,7 +4,7 @@ De volledige handleiding met plaatjes staat (in het Engels) op de website: **[ro
 
 Je kunt op twee manieren installeren:
 
-- **Raspberry Pi-image** (makkelijkst): zet het op een SD-kaart en volg de wizard in je browser. Die is er ook in het Nederlands. Zie [Raspberry Pi image](https://rotorserver.ham4life.com/documentation.html#sd-image).
+- **Raspberry Pi-image** (makkelijkst): zet het op een SD-kaart en volg de wizard in je browser. Die is er ook in het Nederlands. [Downloaden](https://github.com/PA5DJ/rotorserver/releases/latest) · [Raspberry Pi image](https://rotorserver.ham4life.com/documentation.html#sd-image).
 - **Installatiescript**: voor een bestaand Raspberry Pi OS-, Debian- of Ubuntu-systeem. Dat staat in deze handleiding.
 
 ---
