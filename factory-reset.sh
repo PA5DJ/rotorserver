@@ -36,7 +36,7 @@ if [ -f "$LOG" ]; then : > "$LOG"; fi
 echo "Settings are back to the defaults"
 
 if [ -f "$WIZARD" ]; then
-    rm -f "$DONE_FLAG"
+    rm -f "$DONE_FLAG" "${DONE_FLAG%/*}/welcome-mail"
     systemctl disable ssh || true
     passwd -l "${OWNER%%:*}" || true
     echo rotorserver > /etc/hostname

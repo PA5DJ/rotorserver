@@ -43,7 +43,7 @@
 #include <sys/un.h>
 
 /* ─── Constants ─────────────────────────────────────────────────────────── */
-#define VERSION              "2.18.0"
+#define VERSION              "2.18.1"
 #define MAX_ROTORS           16
 #define DEFAULT_CONFIG       "/etc/n1mm_rotor_server/n1mm_rotor_server.conf"
 #define LOG_FILE             "/var/log/n1mm_rotor_server.log"
@@ -504,7 +504,10 @@ static int serial_open(const char *dev, int baud)
     return fd;
 }
 
-static int serial_cmd(int fd, const char *cmd,
+/* Send a command and read one line. With `want` set, lines without one of
+ * those characters (an echo of the command, an empty line) are not the
+ * answer yet: keep reading until the timeout. */
+static int serial_cmd(int fd, const char *cmd, const char *want,
                       char *resp, int resp_sz, int timeout_ms)
 {
     tcflush(fd, TCIFLUSH);
@@ -535,7 +538,9 @@ static int serial_cmd(int fd, const char *cmd,
         int n = (int)read(fd, resp + total, resp_sz - 1 - total);
         if (n <= 0) break;
         total += n;
-        if (resp[total - 1] == '\r' || resp[total - 1] == '\n') break;
+        resp[total] = '\0';
+        if ((resp[total - 1] == '\r' || resp[total - 1] == '\n') &&
+            (!want || strpbrk(resp, want))) break;
     }
 
     resp[total] = '\0';
@@ -553,7 +558,7 @@ static int serial_cmd(int fd, const char *cmd,
 static int yaesu_query_az(Rotor *r, double *az)
 {
     char resp[64];
-    int n = serial_cmd(r->fd, "C\r", resp, sizeof(resp), SERIAL_TIMEOUT_MS);
+    int n = serial_cmd(r->fd, "C\r", "=+", resp, sizeof(resp), SERIAL_TIMEOUT_MS);
     if (n <= 0) return -1;
 
     char *pa = strstr(resp, "AZ=");
@@ -576,13 +581,13 @@ static void yaesu_goto_az(Rotor *r, double az)
     char cmd[32];
     snprintf(cmd, sizeof(cmd), "M%03d\r", (int)(az + 0.5));
     char resp[64];
-    serial_cmd(r->fd, cmd, resp, sizeof(resp), SERIAL_TIMEOUT_MS);
+    serial_cmd(r->fd, cmd, NULL, resp, sizeof(resp), SERIAL_TIMEOUT_MS);
 }
 
 static void yaesu_stop(Rotor *r)
 {
     char resp[64];
-    serial_cmd(r->fd, "S\r", resp, sizeof(resp), SERIAL_TIMEOUT_MS);
+    serial_cmd(r->fd, "S\r", NULL, resp, sizeof(resp), SERIAL_TIMEOUT_MS);
 }
 
 /* ─── Prosistel CBOX 2003 ────────────────────────────────────────────────── */
@@ -598,13 +603,13 @@ static void prosistel_disable_cpm(Rotor *r)
 {
     /* Send S (Stop CPM) — ignore reply */
     char resp[64];
-    serial_cmd(r->fd, PST_HDR PST_ID "S\r", resp, sizeof(resp), SERIAL_TIMEOUT_MS);
+    serial_cmd(r->fd, PST_HDR PST_ID "S\r", NULL, resp, sizeof(resp), SERIAL_TIMEOUT_MS);
 }
 
 static int prosistel_query_az(Rotor *r, double *az)
 {
     char resp[64];
-    int n = serial_cmd(r->fd, PST_HDR PST_ID "?\r", resp, sizeof(resp), SERIAL_TIMEOUT_MS);
+    int n = serial_cmd(r->fd, PST_HDR PST_ID "?\r", ",", resp, sizeof(resp), SERIAL_TIMEOUT_MS);
     if (n <= 0) return -1;
 
     /* Reply: \x02A,?,NNN,S\r  — find ",?," then read 3-digit angle */
@@ -620,14 +625,14 @@ static void prosistel_goto_az(Rotor *r, double az)
     char cmd[32];
     snprintf(cmd, sizeof(cmd), PST_HDR PST_ID "G%03d\r", (int)(az + 0.5));
     char resp[64];
-    serial_cmd(r->fd, cmd, resp, sizeof(resp), SERIAL_TIMEOUT_MS);
+    serial_cmd(r->fd, cmd, NULL, resp, sizeof(resp), SERIAL_TIMEOUT_MS);
 }
 
 static void prosistel_stop(Rotor *r)
 {
     /* G999 = fast stop */
     char resp[64];
-    serial_cmd(r->fd, PST_HDR PST_ID "G999\r", resp, sizeof(resp), SERIAL_TIMEOUT_MS);
+    serial_cmd(r->fd, PST_HDR PST_ID "G999\r", NULL, resp, sizeof(resp), SERIAL_TIMEOUT_MS);
 }
 
 /* ─── Protocol dispatch ──────────────────────────────────────────────────── */

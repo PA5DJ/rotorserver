@@ -3,6 +3,9 @@
 Shown in the web interface when an update is available. One `## x.y.z` heading per
 version, newest first, with `- ` items on one line.
 
+## 2.18.1
+- Rotor controllers that repeat the command or send an empty line first are now understood
+
 ## 2.18.0
 - Status page next to the log: live state of every rotor, the rotor server, weather, storm protection, VOACAP, updates and the Raspberry Pi
 

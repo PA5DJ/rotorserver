@@ -47,7 +47,7 @@
 #endif
 
 /* ─── Constants ─────────────────────────────────────────────────────────── */
-#define VERSION          "2.18.0"
+#define VERSION          "2.18.1"
 #define DEFAULT_CONFIG   "/etc/n1mm_rotor_server/n1mm_rotor_server.conf"
 #define GUI_SOCK_PATH    "/tmp/n1mm_rotor_server.sock"
 #define WWW_DIR          "/etc/n1mm_rotor_server/www"
