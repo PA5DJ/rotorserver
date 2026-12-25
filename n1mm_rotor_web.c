@@ -47,7 +47,7 @@
 #endif
 
 /* ─── Constants ─────────────────────────────────────────────────────────── */
-#define VERSION          "2.18.1"
+#define VERSION          "2.18.2"
 #define DEFAULT_CONFIG   "/etc/n1mm_rotor_server/n1mm_rotor_server.conf"
 #define GUI_SOCK_PATH    "/tmp/n1mm_rotor_server.sock"
 #define WWW_DIR          "/etc/n1mm_rotor_server/www"
@@ -71,13 +71,37 @@ static double json_field_d(const char *json, const char *key)
     p = strchr(p,':'); if (!p) return (double)__builtin_nan("");
     return atof(p+1);
 }
-static int json_field_s(const char *json, const char *key, char *out, size_t sz)
+/* As it was up to v2.18.1: stops at any quote and keeps backslashes */
+static int json_field_raw(const char *json, const char *key, char *out, size_t sz)
 {
     char needle[64]; snprintf(needle,sizeof(needle),"\"%s\":\"",key);
     const char *p = strstr(json,needle); if (!p) { out[0]='\0'; return -1; }
     p += strlen(needle);
     size_t i = 0;
     while (*p && *p != '"' && i+1 < sz) out[i++] = *p++;
+    out[i] = '\0'; return 0;
+}
+
+/* Text field with \" \\ and \/ undone. Control characters are dropped: the
+ * values go into the config file, one per line. */
+static int json_field_s(const char *json, const char *key, char *out, size_t sz)
+{
+    char needle[64]; snprintf(needle,sizeof(needle),"\"%s\":\"",key);
+    const char *p = strstr(json,needle); if (!p) { out[0]='\0'; return -1; }
+    p += strlen(needle);
+    size_t i = 0;
+    while (*p && *p != '"' && i+1 < sz) {
+        if (*p == '\\') {
+            p++;
+            if (!*p) break;
+            if (*p != '"' && *p != '\\' && *p != '/') {     /* \n \t \u0001 … */
+                int skip = *p == 'u' ? 5 : 1;
+                while (skip-- > 0 && *p && *p != '"') p++;
+                continue;
+            }
+        } else if ((unsigned char)*p < 0x20) { p++; continue; }
+        out[i++] = *p++;
+    }
     out[i] = '\0'; return 0;
 }
 
@@ -461,8 +485,14 @@ static void temp_password(char *out, size_t outsz)
 /* Replace single quotes so values can't break out of quoted shell args */
 static void shq(const char *in, char *out, size_t outsz)
 {
-    snprintf(out, outsz, "%s", in ? in : "");
-    for (char *c = out; *c; c++) if (*c == '\'') *c = '_';
+    size_t j = 0;
+    for (; in && *in; in++) {
+        size_t need = *in == '\'' ? 4 : 1;       /* ' becomes '\'' */
+        if (j + need >= outsz) break;
+        if (need == 4) memcpy(out + j, "'\\''", 4); else out[j] = *in;
+        j += need;
+    }
+    out[j] = '\0';
 }
 
 /* Write RFC822 headers + the branded HTML template around `body_html`.
@@ -1890,6 +1920,15 @@ static void api_hist(int fd)
  * password-only login (admin password → role 2, control password → role 0).
  * Returns token + role (0=user 1=manager 2=admin); "operator" kept for
  * backward compatibility (role == 2). */
+static int login_role(const char *user, const char *pw)
+{
+    if (user[0]) return user_check(user, pw);      /* account login */
+    /* Legacy password-only login */
+    if (g_cfg.web_password[0]      && !strcmp(pw, g_cfg.web_password))      return 2;
+    if (g_cfg.web_view_password[0] && !strcmp(pw, g_cfg.web_view_password)) return 0;
+    return -1;
+}
+
 static void api_login(int fd, const char *body)
 {
     if (!body) { dprintf(fd,"HTTP/1.1 400 Bad Request\r\nContent-Length: 0\r\n\r\n"); return; }
@@ -1903,16 +1942,16 @@ static void api_login(int fd, const char *body)
     if (!auth_configured()) {
         role = 2;                                  /* no auth configured → admin */
         user[0] = '\0';
-    } else if (user[0]) {
-        role = user_check(user, pw);               /* account login */
-        if (role >= 0) {
-            int idx = user_find(user);
-            if (idx >= 0) must_change = g_cfg.users[idx].must_change;
-        }
     } else {
-        /* Legacy password-only login */
-        if      (g_cfg.web_password[0]      && !strcmp(pw, g_cfg.web_password))      role = 2;
-        else if (g_cfg.web_view_password[0] && !strcmp(pw, g_cfg.web_view_password)) role = 0;
+        role = login_role(user, pw);
+        if (role < 0) {
+            /* Passwords with a quote or backslash set before v2.18.2 */
+            char raw[64] = "";
+            json_field_raw(body, "password", raw, sizeof(raw));
+            if (strcmp(raw, pw)) role = login_role(user, raw);
+        }
+        int idx = role >= 0 && user[0] ? user_find(user) : -1;
+        if (idx >= 0) must_change = g_cfg.users[idx].must_change;
     }
 
     if (role >= 0) {

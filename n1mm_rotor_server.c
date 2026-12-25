@@ -43,7 +43,7 @@
 #include <sys/un.h>
 
 /* ─── Constants ─────────────────────────────────────────────────────────── */
-#define VERSION              "2.18.1"
+#define VERSION              "2.18.2"
 #define MAX_ROTORS           16
 #define DEFAULT_CONFIG       "/etc/n1mm_rotor_server/n1mm_rotor_server.conf"
 #define LOG_FILE             "/var/log/n1mm_rotor_server.log"
@@ -59,7 +59,7 @@
 #define BY_PATH_DIR          "/dev/serial/by-path"
 #define MAX_LINE             512
 #define STALL_TIMEOUT_MS     5000  /* ms without az change → back to idle interval */
-#define STALL_MIN_DEG        5.0   /* minimum az change to count as actual movement */
+#define STALL_MIN_DEG        2.0   /* minimum az change to count as actual movement */
 #define RECONNECT_INTERVAL_MS 5000 /* retry interval after USB disconnect */
 #define WIND_BCAST_PORT      55555 /* wind broadcast port — internal only, never configurable */
 #define MAX_CONSEC_ERRORS    3     /* consecutive query failures before closing port */
@@ -1048,6 +1048,7 @@ static void *poll_bcast_thread(void *arg)
 #undef SIM_MIN_DEG_S
 #undef SIM_RAMP_DEG
                 }
+                if (!r->moving) r->target_az = r->current_az;   /* see below */
                 double sim_az     = r->current_az;
                 double sim_target = r->target_az;
                 if (sim_due) r->last_bcast_ms = t;
@@ -1130,6 +1131,9 @@ static void *poll_bcast_thread(void *arg)
                     r->next_reconnect_ms = t + RECONNECT_INTERVAL_MS;
                 }
             }
+            /* A rotor at rest has no target: after a start, STOP, stall or manual
+             * turn the old one would make every client show it as moving */
+            if (!r->moving) r->target_az = az;
             double target_az_snap = r->target_az;   /* read inside lock */
             r->last_bcast_ms = t;
             pthread_mutex_unlock(&r->lock);

@@ -2,7 +2,7 @@
  * Network-first for the UI shell so updates arrive immediately; the cache is
  * only a fallback that lets the app open when the server is unreachable.
  * /api/* (SSE stream, login, control) is never touched. */
-const CACHE = 'n1mm-rotor-v2.18.1';
+const CACHE = 'n1mm-rotor-v2.18.2';
 const SHELL = ['/index.html', '/style.css', '/app.js', '/manifest.webmanifest',
                '/icons/icon-192.png', '/icons/icon-512.png'];
 

@@ -3,6 +3,10 @@
 Shown in the web interface when an update is available. One `## x.y.z` heading per
 version, newest first, with `- ` items on one line.
 
+## 2.18.2
+- A rotor that stands still is no longer shown as moving; that also blocked the reset and updates
+- Passwords with ' " or \ now work for e-mail and accounts
+
 ## 2.18.1
 - Rotor controllers that repeat the command or send an empty line first are now understood
 
